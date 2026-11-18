@@ -1,0 +1,285 @@
+Giới thiệu đề tài
+ Phân bổ tài nguyên mạng linh hoạt và dự báo trong Network Slicing
+ dưới nhu cầu lưu lượng động
+ (Elastic and Predictive Network Slicing under Dynamic Traffic Demand)
+
+===============================================================================
+
+
+1. TÓM TẮT MỘT ĐOẠN
+-------------------------------------------------------------------------------
+Một trạm phát 5G phục vụ đồng thời nhiều nhóm dịch vụ có yêu cầu rất khác
+nhau: video tốc độ cao, điều khiển công nghiệp cần độ trễ cực thấp, và cảm
+biến IoT số lượng lớn. Tài nguyên vô tuyến của trạm có hạn và phải chia cho
+các nhóm này. Nghiên cứu hỏi: nếu lưu lượng của từng nhóm thay đổi theo thời
+gian, thì nên chia tài nguyên CỐ ĐỊNH, chia lại THEO LƯU LƯỢNG VỪA ĐO ĐƯỢC,
+hay chia lại THEO LƯU LƯỢNG DỰ BÁO? Và dự báo phải chính xác đến mức nào thì
+mới đáng dùng? Toàn bộ được đánh giá bằng mô phỏng (ns-3 + 5G-LENA).
+
+
+2. NHỮNG KHÁI NIỆM 5G CẦN BIẾT
+-------------------------------------------------------------------------------
+Phần này đối chiếu khái niệm 5G với những gì quen thuộc từ các thế hệ trước.
+
+gNB
+    Trạm gốc 5G (tương đương BTS ở 2G, NodeB ở 3G, eNodeB ở 4G).
+
+UE (User Equipment)
+    Thiết bị đầu cuối: điện thoại, modem, cảm biến.
+
+Downlink / Uplink
+    Downlink: từ trạm xuống thiết bị. Uplink: ngược lại. Nghiên cứu hiện chỉ
+    xét downlink.
+
+OFDM, sóng mang con (subcarrier)
+    Giống 4G LTE: băng tần được chia thành nhiều sóng mang con hẹp, truyền
+    song song. Khác LTE ở chỗ khoảng cách sóng mang con không cố định 15 kHz
+    mà có thể là 15, 30, 60, 120 kHz... Tham số chọn khoảng cách này gọi là
+    NUMEROLOGY (ký hiệu mu). Ở đây dùng mu = 1, tức 30 kHz.
+
+Slot
+    Đơn vị thời gian lập lịch, gồm 14 ký hiệu OFDM. Với mu = 1, một slot dài
+    0,5 ms, tức 2000 slot mỗi giây. Cứ mỗi slot, trạm lại quyết định gửi gì
+    cho ai.
+
+PRB (Physical Resource Block)
+    Đơn vị tài nguyên tần số nhỏ nhất mà trạm cấp cho một thiết bị: 12 sóng
+    mang con liền nhau, kéo dài một slot. Với mu = 1, một PRB rộng 360 kHz.
+    Số PRB của trạm phụ thuộc băng thông: ở cấu hình mô phỏng (20 MHz) có
+    53 PRB. Có thể hình dung PRB như "khe tần số" trong mỗi slot.
+
+RBG (Resource Block Group)
+    Nhóm vài PRB liền nhau. Bộ lập lịch cấp phát theo RBG chứ không theo từng
+    PRB. Ở cấu hình hiện tại, 1 RBG = 1 PRB, nên hai khái niệm trùng nhau.
+
+Scheduler (bộ lập lịch MAC)
+    Phần mềm trong gNB, chạy mỗi slot, quyết định RBG nào cấp cho thiết bị
+    nào. Thuật toán dùng ở đây là Proportional Fair (PF), quen thuộc từ
+    HSDPA/LTE: cân bằng giữa thông lượng tổng và công bằng giữa các thiết bị.
+
+CQI, MCS (thích ứng đường truyền)
+    Giống LTE. Thiết bị báo chất lượng kênh (CQI). Trạm dựa vào đó chọn kiểu
+    điều chế và tỉ lệ mã (MCS): kênh tốt thì dùng 64/256-QAM, kênh xấu thì
+    QPSK với mã mạnh. MCS 0 là mức chậm nhất, bền nhất. Cùng một PRB mang
+    được nhiều hay ít bit tùy MCS.
+
+HARQ
+    Phát lại nhanh ở lớp MAC khi gói bị lỗi (giống LTE).
+
+Beam (búp sóng)
+    Trạm 5G dùng anten mảng để hướng năng lượng về phía từng thiết bị. Trong
+    mô phỏng, trạm dùng một búp gần như vô hướng (quasi-omni) để mọi thiết bị
+    dùng chung các PRB theo tần số. Lý do kỹ thuật: xem mục 6.2.
+
+Network slicing (cắt lát mạng)
+    Điểm mới chính của 5G về mặt dịch vụ. Một mạng vật lý được chia thành
+    nhiều "mạng logic" (slice), mỗi slice phục vụ một loại dịch vụ với cam
+    kết chất lượng riêng (SLA). Ba loại slice chuẩn:
+      - eMBB  (enhanced Mobile Broadband): băng rộng, video. Cần thông lượng.
+      - URLLC (Ultra-Reliable Low-Latency): điều khiển, xe tự lái. Cần độ trễ
+               vài ms và gần như không mất gói.
+      - mMTC  (massive Machine-Type Communication): nhiều cảm biến, mỗi cái
+               gửi ít dữ liệu.
+    Slicing có thể áp dụng cho nhiều loại tài nguyên (vô tuyến, truyền dẫn,
+    lõi, tính toán biên). Nghiên cứu này CHỈ xét tài nguyên vô tuyến: số PRB
+    tại trạm cấp cho mỗi slice. Các tài nguyên khác coi như dư thừa và cố định.
+
+ns-3 và 5G-LENA
+    ns-3 là bộ mô phỏng mạng sự kiện rời rạc, mã nguồn mở, viết bằng C++.
+    5G-LENA (module "nr") là phần mở rộng mô phỏng lớp vô tuyến 5G: kênh truyền
+    theo chuẩn 3GPP, PHY, MAC, scheduler, HARQ, RLC. Phiên bản dùng:
+    ns-3.48 + 5G-LENA v5.1.
+
+
+3. BÀI TOÁN
+-------------------------------------------------------------------------------
+Ký hiệu:
+    N          số slice (ở đây N = 3: eMBB, URLLC, mMTC)
+    lambda_i(t) lưu lượng yêu cầu của slice i trong khoảng thời gian t (bit/s)
+    C          tổng số RBG của trạm (ở đây C = 53)
+    x_i(t)     số RBG cấp cho slice i trong khoảng thời gian t
+
+Ràng buộc: x_1(t) + x_2(t) + x_3(t) <= C.
+
+Thời gian được chia thành EPOCH, mặc định 1 giây. Cần phân biệt hai nhịp:
+    - Scheduler chạy mỗi slot (0,5 ms), chia RBG cho từng thiết bị.
+    - Bộ phân bổ của nghiên cứu chạy mỗi epoch (1 s), đặt HẠN MỨC (quota)
+      RBG cho từng slice. Scheduler chỉ được cấp cho thiết bị của slice i tối
+      đa x_i(t) RBG mỗi slot.
+
+Mô hình dung lượng khái niệm: R_i(t) = x_i(t) * r_i, trong đó r_i là số bit/s
+mà một RBG mang được cho slice i. Nếu lambda_i(t) > R_i(t) thì hàng đợi tăng,
+kéo theo độ trễ tăng, rồi mất gói khi bộ đệm đầy. Đây chỉ là mô hình để lập
+luận; số liệu thật lấy từ mô phỏng.
+
+Bốn cách phân bổ được so sánh:
+    1. Static (tĩnh)       x_i(t) cố định, ví dụ 50% / 30% / 20%.
+    2. Reactive (phản ứng) x_i(t) tính từ lưu lượng ĐO ĐƯỢC ở epoch trước.
+    3. Predictive (dự báo) x_i(t) tính từ lưu lượng DỰ BÁO cho epoch t.
+    4. Robust predictive   như (3) nhưng cộng thêm biên an toàn theo sai số
+                           dự báo.
+Cách 2, 3, 4 dùng CHUNG một hàm chuyển "lưu lượng -> số RBG", chỉ khác nhau
+ở đầu vào. Nhờ vậy, mọi khác biệt về kết quả là do thông tin đầu vào, không
+phải do thuật toán khác nhau.
+
+Câu hỏi nghiên cứu:
+    RQ1  Lưu lượng biến động ảnh hưởng thế nào đến phân bổ tĩnh?
+    RQ2  Phân bổ phản ứng cải thiện chất lượng và hiệu quả tài nguyên ra sao?
+    RQ3  Dự báo lưu lượng có giúp phân bổ tốt hơn không?
+    RQ4  Sai số dự báo ảnh hưởng thế nào? Cần chính xác đến mức nào?
+    RQ5  Có cần mô hình dự báo phức tạp (LSTM...) hay mô hình đơn giản là đủ?
+
+Thước đo chính (mỗi slice, mỗi epoch): thông lượng, độ trễ (trung bình và
+phân vị 99%), tỉ lệ mất gói, tỉ lệ vi phạm SLA, mức sử dụng tài nguyên, số RBG
+bỏ trống, và "chi phí thay đổi" (tổng mức điều chỉnh quota). Độ chính xác dự
+báo (MAE, RMSE) KHÔNG phải thước đo cuối cùng.
+
+
+4. NGƯỠNG SLA ĐANG DÙNG (sẽ còn hiệu chỉnh)
+-------------------------------------------------------------------------------
+    Slice   Thông lượng tối thiểu        Độ trễ tối đa          Mất gói tối đa
+    eMBB    95% lưu lượng đến            100 ms (trung bình)    1%
+    URLLC   99% lưu lượng đến            10 ms (phân vị 99%)    0,1%
+    mMTC    90% lưu lượng đến            1 s (trung bình)       1%
+
+Một epoch bị coi là vi phạm SLA nếu vi phạm BẤT KỲ điều kiện nào ở trên.
+"Lưu lượng đến" là lượng dữ liệu thực sự được tạo ra trong epoch, không phải
+giá trị trung bình lý thuyết (lý do: xem mục 6.4).
+
+
+5. ĐÃ LÀM ĐƯỢC
+-------------------------------------------------------------------------------
+5.1 Môi trường
+    - Cài và build ns-3.48 + 5G-LENA v5.1 trên Ubuntu 24.04.
+    - Bộ test chuẩn của ns-3: 970/970 test đạt.
+    - Hai bản build: bản tối ưu để chạy thí nghiệm, bản debug để tìm lỗi.
+
+5.2 Bộ lập lịch có hạn mức theo slice
+    5G-LENA không có sẵn tính năng chia PRB theo slice và thay đổi được khi
+    đang chạy, nên nghiên cứu viết thêm. Mỗi slot, dải RBG được chia thành các
+    khối liền nhau, mỗi slice một khối đúng bằng quota. Bên trong khối, thuật
+    toán PF gốc của 5G-LENA chia cho các thiết bị của slice. RBG thừa của slice
+    này KHÔNG cho slice khác mượn (phân chia cứng), để thấy rõ tác động của
+    quyết định phân bổ.
+
+    Kiểm chứng: 3 thiết bị, 3 slice, tải bão hòa, quota 50/30/20% rồi đổi
+    thành 20/30/50%. Kết quả: số RBG dùng đúng bằng quota, thông lượng chia
+    đúng tỉ lệ (0,51 / 0,29 / 0,20), không slot nào vượt quota, quota mới có
+    hiệu lực ngay.
+
+5.3 Sinh lưu lượng động
+    Lưu lượng mỗi slice gồm ba thành phần cộng lại:
+        trung bình x (1 + biên độ x sin(...))   biến động chu kỳ (kiểu ngày/đêm)
+      + burst                                    đột biến ngẫu nhiên, ngắn
+      + nhiễu tương quan (AR(1))                 dao động nhỏ liên tục
+    Mỗi thành phần bật/tắt được độc lập mà không làm thay đổi các thành phần
+    kia. Nhờ đó điều chỉnh được "độ khó dự báo" một cách có kiểm soát (phục vụ
+    RQ4, RQ5).
+    Cấu hình hiện tại: eMBB trung bình 40 Mbps, URLLC 4 Mbps (có burst tới
+    khoảng 14-20 Mbps), mMTC 1 Mbps; ba slice lệch pha nhau.
+
+5.4 Kịch bản mô phỏng chính
+    - 1 gNB; 4 UE eMBB, 4 UE URLLC, 10 UE mMTC; đặt ngẫu nhiên cách trạm
+      10-100 m, đứng yên.
+    - Tần số 3,5 GHz, băng thông 20 MHz, kênh truyền 3GPP UMi.
+    - Gói tin đến theo quá trình Poisson với tốc độ đổi mỗi epoch theo trace.
+    - Quota đặt cố định theo tỉ lệ, hoặc đọc từ file theo từng epoch. Nhờ
+      vậy các chính sách reactive và predictive được tính bằng Python rồi đưa
+      vào cùng một kịch bản, không phải sửa mã C++.
+    - Đầu ra: bảng số liệu theo từng epoch x từng slice.
+
+5.5 Chính sách reactive và công cụ phân tích
+    - Hàm chuyển lưu lượng -> RBG:
+          x_req = max(x_min, ceil(kappa x lambda / r))
+      với kappa là hệ số an toàn (eMBB 1,1; URLLC 1,5; mMTC 1,2).
+      Khi tổng nhu cầu vượt C, mỗi slice được bảo đảm x_min trước, phần còn
+      lại chia theo tỉ lệ nhu cầu (hoặc theo thứ tự ưu tiên).
+    - Công cụ phân tích tính các thước đo ở mục 3, gộp nhiều lần chạy và báo
+      khoảng tin cậy 95%.
+
+
+6. PHÁT HIỆN ĐÁNG CHÚ Ý
+-------------------------------------------------------------------------------
+6.1 Có một mức quota tối thiểu: dưới mức đó, slice "chết hẳn"
+    Khi quota của một slice quá nhỏ, slice đó KHÔNG được phục vụ gì (mất 100%
+    gói), thay vì chỉ chậm đi. Nguyên nhân là một vòng luẩn quẩn trong mô
+    hình 5G-LENA:
+      - Mặc định, trạm chỉ biết chất lượng kênh (CQI) của một thiết bị khi
+        vừa gửi dữ liệu cho nó.
+      - Thiết bị lâu không được phục vụ thì CQI cũ hết hạn và trạm lùi về MCS
+        thấp nhất (MCS 0).
+      - Ở MCS 0, vài RBG chỉ mang được dưới 10 byte, nhỏ hơn kích thước tối
+        thiểu của một lần cấp phát, nên trạm không cấp gì.
+      - Không được cấp thì không có CQI mới, và vòng lặp tiếp diễn.
+    Đo đạc (2 slice, 2 seed, quota từ 1 đến 12 RBG): ngưỡng rất sắc nét, 4 RBG
+    trở xuống thì mất 100%, 5 RBG trở lên thì được phục vụ. Ngưỡng không phụ
+    thuộc số thiết bị hay kích thước gói. Từ đó đặt x_min = 5 RBG cho mọi
+    slice.
+    Ý nghĩa: cắt tài nguyên quá tay không chỉ làm giảm chất lượng mà gây mất
+    dịch vụ hoàn toàn. Đây là lý do cụ thể để cần phân bổ thận trọng và có dự
+    báo. Đã thử cho thiết bị báo CQI định kỳ (CSI-RS, giống mạng thật) nhưng
+    cách này không khắc phục được và còn làm giảm thông lượng các slice khác,
+    nên chưa dùng.
+
+6.2 Ràng buộc "một búp sóng"
+    Trong 5G-LENA, khi trạm hướng búp sóng riêng cho từng thiết bị, các thiết
+    bị khác búp được tách theo THỜI GIAN chứ không theo tần số. Khi đó việc chia
+    PRB theo tần số không còn ý nghĩa. Vì vậy mô phỏng dùng búp gần vô hướng
+    để mọi thiết bị dùng chung một búp; bộ lập lịch kiểm tra và dừng mô phỏng
+    nếu điều kiện này bị vi phạm.
+
+6.3 Kết quả sơ bộ: static so với reactive
+    (20 epoch, 1 seed, lưu lượng hiện còn quá nặng so với dung lượng trạm,
+    chỉ để minh họa xu hướng)
+
+                          Static 50/30/20      Reactive
+    eMBB  thông lượng       29,3 Mbps          41,8 Mbps
+    eMBB  mất gói           40%                14%
+    URLLC vi phạm SLA       0% epoch           11% epoch
+    URLLC trễ (p99, xấu nhất) 6,6 ms           545 ms
+    RBG bỏ trống / slot     23,2               13,9
+
+    Đọc kết quả:
+    - Static lãng phí: URLLC và mMTC giữ nhiều RBG nhưng chỉ dùng khoảng 12-39%,
+      trong khi eMBB thiếu nghiêm trọng (đúng hiện tượng mà RQ1 muốn đo).
+    - Reactive tận dụng tài nguyên tốt hơn hẳn và cứu được phần lớn eMBB.
+    - Nhưng reactive luôn chậm một epoch. Khi URLLC có burst, quota chỉ tăng ở
+      epoch SAU, nên đúng lúc burst URLLC thiếu tài nguyên, trễ vọt lên hàng
+      trăm ms. Đây chính là chỗ dự báo (RQ3) có thể tạo khác biệt.
+
+6.4 Một lỗi phương pháp đã được sửa
+    Ban đầu, thông lượng được so với lưu lượng trung bình lý thuyết. Do gói
+    đến ngẫu nhiên (Poisson), lưu lượng thực tế dao động quanh giá trị này, và
+    URLLC bị tính là vi phạm ở 67% số epoch dù không mất gói nào và trễ chỉ
+    3 ms. Hiện thông lượng được so với lưu lượng THỰC SỰ phát sinh trong epoch.
+
+
+7. HẠN CHẾ HIỆN TẠI
+-------------------------------------------------------------------------------
+    - Chỉ downlink; một trạm, không nhiễu liên cell; thiết bị đứng yên.
+    - Một búp sóng chung (mục 6.2): khác với cách 5G thật vận hành ở băng
+      tần cao.
+    - Phát lại HARQ không bị tính vào quota của slice.
+    - Dung lượng mỗi RBG (r_i) mới là ước lượng tạm từ một lần chạy ngắn.
+    - Lưu lượng đang quá nặng: trạm quá tải khoảng 40% số epoch, khiến eMBB vi
+      phạm SLA gần như liên tục với mọi chính sách. Cần chỉnh để chỉ quá tải ở
+      các đỉnh.
+    - Mô phỏng chậm: 1 giây mô phỏng mất khoảng 4 giây chạy thật, nên một
+      trace 600 epoch mất khoảng 45 phút mỗi lần chạy.
+
+
+8. VIỆC TIẾP THEO
+-------------------------------------------------------------------------------
+    Hoàn tất Tuần 1:
+      1. Đo chính xác dung lượng mỗi RBG cho từng slice (r_i).
+      2. Chỉnh lưu lượng để trạm quá tải vừa phải (chỉ ở các đỉnh).
+      3. Chạy baseline static đầy đủ với nhiều seed (trả lời RQ1).
+    Tuần 2: phân tích lưu lượng, các mô hình dự báo đơn giản (giữ nguyên giá
+            trị cũ, trung bình trượt, EMA, ARIMA).
+    Tuần 3-4: so sánh reactive và predictive trên cùng kịch bản.
+    Tuần 5-7: tối ưu hóa phân bổ, phân tích sai số dự báo, phân bổ "robust".
+    Tuần 8-9: thí nghiệm đầy đủ, phân tích, viết luận văn.
+
+    Nguyên tắc xuyên suốt: mọi chính sách chạy trên CÙNG kịch bản và CÙNG
+    trace; chỉ thay đổi một yếu tố mỗi lần; mọi kết luận dựa trên số liệu mô
+    phỏng; chỉ dùng mô hình học máy khi có bằng chứng mô hình đơn giản không đủ.

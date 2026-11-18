@@ -1,0 +1,9 @@
+# Upstream trees (cloned from ns-3 / 5G-LENA tags, not part of this repo)
+/ns-3.48/
+/ns-3.48-debug/
+/.venv/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+# Simulation outputs
+/results/

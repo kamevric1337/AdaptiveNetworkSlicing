@@ -1,0 +1,184 @@
+# Tiến độ đề tài
+
+Elastic and Predictive Network Slicing under Dynamic Traffic Demand (ns-3.48 + 5G-LENA v5.1).
+Hướng dẫn kỹ thuật và quyết định thiết kế: xem `CLAUDE.md`. File này chỉ theo dõi **đã làm gì, đang làm gì, còn lại gì**.
+
+Cập nhật lần cuối: 2026-11-18
+
+Ký hiệu: ✅ xong · 🔄 đang làm · ⬜ chưa làm · ⛔ bị chặn
+
+## Tổng quan theo tuần
+
+| Giai đoạn | Nội dung | Trạng thái |
+|---|---|---|
+| Tuần 0 | Cài môi trường, viết lại mã từ đầu, scheduler theo slice, kịch bản chính | ✅ |
+| Tuần 1 | Đo r_i, chỉnh lưu lượng, baseline static nhiều seed (RQ1) | ✅ static + oracle đạt (2026-11-14) |
+| Tuần 2 | Phân tích lưu lượng, dự báo đơn giản (giữ giá trị cũ, trung bình trượt, EMA, ARIMA) | ✅ dự báo + reactive/predictive trên 2 kịch bản (2026-11-18) |
+| Tuần 3–4 | Reactive vs predictive (RQ2, RQ3) | 🔄 lượt đầu xong sớm (2026-11-18); còn: dự báo theo slice, thêm seed |
+| Tuần 5–7 | Tối ưu phân bổ, sai số dự báo, robust (RQ4, RQ5) | ⬜ |
+| Tuần 8–9 | Thí nghiệm đầy đủ, phân tích, viết luận văn | ⬜ |
+
+## Câu hỏi nghiên cứu
+
+| RQ | Câu hỏi | Trạng thái |
+|---|---|---|
+| RQ1 | Lưu lượng biến động ảnh hưởng thế nào đến phân bổ tĩnh? | ✅ static vi phạm eMBB 38%, URLLC 10%; oracle (biết trước nhu cầu) ~2–3% ở epoch bình thường |
+| RQ2 | Phân bổ phản ứng cải thiện chất lượng và hiệu quả tài nguyên ra sao? | ✅ slow: eMBB vi phạm 38 → 5%, gần oracle, ít RBG bỏ trống hơn static; thua oracle chủ yếu ở epoch đầu burst URLLC (vi phạm 100%) |
+| RQ3 | Dự báo lưu lượng có giúp phân bổ tốt hơn không? | 🔄 slow: không (predictive ≈ reactive); fast: có cho eMBB (vi phạm 18,0 → 8,9%), không cho URLLC (burst) |
+| RQ4 | Sai số dự báo ảnh hưởng thế nào? Cần chính xác đến mức nào? | ⬜ |
+| RQ5 | Có cần mô hình phức tạp (LSTM...) hay mô hình đơn giản là đủ? | ⬜ |
+
+## Chi tiết
+
+### ✅ Môi trường
+- [x] ns-3.48 + 5G-LENA v5.1, hai cây build: optimized (`ns-3.48`) và debug có test (`ns-3.48-debug`)
+- [x] Test baseline: 465/465 suite PASS (gồm 107 suite nr); ví dụ nr 78 PASS / 1 SKIP
+- [x] Giới hạn RAM khi build (systemd-run, -j3) — ghi trong `CLAUDE.md`
+
+### ✅ Module `nr-slicing`
+- [x] `NrMacSchedulerOfdmaSlicedPf`: PF trong từng khối RBG theo quota, trace `SliceAllocation`
+- [x] `TracePoissonClient`: Poisson với tốc độ thay đổi theo epoch
+- [x] Kiểm chứng quota (`slicing-quota-validation`): PASS, 0 slot vượt quota, thông lượng 0,51/0,29/0,20 → 0,20/0,29/0,51
+
+### ✅ Kịch bản chính `slicing-scenario`
+- [x] 1 gNB, 4 eMBB + 4 URLLC + 10 mMTC UE, 53 RBG, epoch 1 s
+- [x] Đầu ra theo epoch × slice (`*_epochs.csv`) và theo UE (`*_ues.csv`)
+- [x] Bộ sinh trace `tools/traffic_trace.py` (tuần hoàn + đột biến + AR(1))
+- [x] Smoke test 20 epoch (static 50/30/20)
+- [x] Quyết định HARQ ban đầu: giữ mặc định 5G-LENA (BLER 10–19%, ~26% slot bị HARQ chiếm) — thay đổi 2026-11-03: HARQ trong khối slice
+
+### ✅ Tuần 1
+- [x] **Đo r_i / mô hình dung lượng bão hòa** `tput = a + b·x` cho từng seed (`results/ri/ri_model.csv`, đo lại lần 3 ngày 2026-10-14 với CSI-RS + CSI-IM, seed 1–7, 126 lần chạy)
+  - Dung lượng bão hòa ở 20 RBG (Mbit/s): eMBB 23–27, URLLC 18–24, mMTC 14–20 — cao hơn 15–60% so với cấu hình CQI băng rộng ban đầu
+- [x] **Sửa link adaptation** (2026-10-14) — nguyên nhân gốc của NACK lớn và oracle vi phạm SLA:
+  - Lỗi 1: CQI băng rộng + fading chọn lọc tần số → MCS quá cao, NACK 10–45% → dùng CQI băng con 4 PRB, chọn MCS theo băng con được cấp
+  - Lỗi 2: CSI tính từ PDSCH coi PDSCH của UE khác cùng cell là nhiễu → MCS sụt 23 → 10 khi tải cao → dùng CSI-RS + CSI-IM
+  - Kết quả: NACK 0–3%, MCS ổn định ~24–28, URLLC p99 2,5–6 ms (trước: 59 ms – >1 s)
+- [x] **Dung lượng theo SLA** c(x) (`tools/measure_sla_capacity.py`, 7 seed × 17 quota = 119 lần chạy, thang tải 0,3–1,2 × dung lượng bão hòa, tiêu chí chặt: không epoch nào vi phạm)
+  - Ở quota 20 RBG: eMBB 20,7–27,2 Mbit/s; mMTC (10 RBG) 6,7–8,9; URLLC (10 RBG) 8,4–10,6 ở seed tốt
+  - c(x) không đơn điệu theo quota do HARQ chiếm trọn slot → làm mượt bằng hồi quy đơn điệu (isotonic) trong `allocation.py`
+- [x] **Chọn bộ seed chính: 1, 2, 3, 5, 6** (tiêu chí: URLLC đạt SLA khi tải nhẹ). Seed 4 = trường hợp biên (UE URLLC xa 77–99 m, URLLC chững ~4 Mbit/s), báo cáo riêng; seed 7 bỏ
+- [x] **Chỉnh lưu lượng** (theo dung lượng SLA): eMBB 26, URLLC 5 (+ burst 10–14), mMTC 4,5 Mbit/s
+  - Tải trung bình / cell: 68 / 72 / 83 / 66 / 64% (seed 1/2/3/5/6); epoch quá tải: 1 / 4,5 / 29 / 0 / 0% (trung bình ~7%, chỉ ở đỉnh)
+- [x] Công cụ: `allocation.py`, `sla.py`, `calibrate_traffic.py`, `run_experiment.py`, `analyze.py`, `measure_sla_capacity.py`; thống kê theo UE × epoch (`*_ue_epochs.csv`, `rlc_drops`)
+- [x] **Chạy oracle và baseline static** (2026-10-25, 5 seed × 600 epoch mỗi chính sách, 10 tiến trình song song, ~4–4,7 giờ). Kết quả: `results/experiments/summary.txt`, `summary.csv`, `summary_per_seed.csv`
+  - Tỉ lệ epoch vi phạm SLA (trung bình 5 seed, ± CI 95%):
+
+    | Slice | Static: tổng | Static: epoch không quá tải | Static: epoch quá tải | Oracle: tổng | Oracle: epoch không quá tải | Oracle: epoch quá tải |
+    |---|---|---|---|---|---|---|
+    | eMBB | 15,3% ± 6,7 | 10,6% | 88% | 29,6% ± 23,8 | 29,0% | 67% |
+    | URLLC | 8,9% ± 3,8 | 7,4% | 70% | 32,0% ± 33,2 | 31,8% | 73% |
+    | mMTC | 0,6% ± 1,6 | 0,6% | 0% | 22,0% ± 20,4 | 22,3% | 51% |
+
+  - Quota / RBG dùng trung bình: static 26/15/10 → dùng 19,3/5,7/6,0; oracle 22,6/7,5/6,7 → dùng 19,3/5,8/5,6
+  - RBG bỏ trống mỗi slot: static 21,9; oracle 22,3 (phân chia cứng, phần quota dư không cho slice khác mượn)
+  - NACK ≤ 1,7% ở mọi slice (link adaptation mới ổn định cả trong chạy dài)
+  - Epoch quá tải: 6,8% (giống nhau vì cùng trace)
+- [x] ⛔ **Oracle KHÔNG ĐẠT kiểm chứng (HARQ cũ)** — vi phạm ở epoch không quá tải 22–32%, **tệ hơn static**. Đã biết:
+  - Thiếu tài nguyên toàn slice, không phải lỗi của 1 UE: ví dụ seed 5 eMBB, cả 4 UE đều mất ~11% gói (RLC bỏ gói theo PDB), trễ max ~230 ms; với static: mất 0,3–0,5%, trễ max ~7 ms
+  - Chênh lệch lớn giữa các seed: seed 5 tệ nhất (eMBB 61%, URLLC 74%), seed 2/6 tốt nhất (eMBB ~21%, URLLC 8–10%)
+  - Dư dung lượng theo mô hình 10–30% vẫn vi phạm 16–37%; vi phạm không phụ thuộc rõ vào việc quota thay đổi giữa hai epoch
+  - Giả thuyết cần kiểm tra: (1) dung lượng SLA đo với tải nền danh nghĩa và cửa sổ ngắn (4 epoch/mức) nên lạc quan so với chạy dài; (2) slice nền trong oracle tải cao hơn → nhiều phát lại HARQ chiếm slot hơn; (3) cần hệ số an toàn kappa > 1 với mô hình SLA
+- [x] **Nguyên nhân oracle thua static** (2026-11-03): phát lại HARQ của slice có quota hẹp (URLLC/mMTC 5–7 RBG → TB nhỏ 60–200 B, NACK tới 3%) chiếm trọn slot của **mọi** slice. Oracle mất 3–14% slot (seed 5: 14% → eMBB chỉ có dữ liệu mới ở ~1500–1700/2000 slot), static chỉ ~1–2%
+- [x] **Sửa scheduler: HARQ trong khối slice** (theo quyết định 2026-11-03): phát lại chỉ dùng RBG trong khối của chính slice, cùng symbol với dữ liệu mới, tính vào quota (`SliceHarqRetx=true`)
+  - Trường hợp lỗi (eMBB quota 25, seed 2, tải 27 Mbit/s): slot có dữ liệu mới 1598 → 1999/2000; eMBB mất gói → 0; không assert nào trong bản debug
+  - Kiểm chứng quota: PASS ở cả optimized và debug (sửa thêm lỗi cũ gọi `ConfigureCell()` hai lần trong ví dụ kiểm chứng)
+  - Kết quả với HARQ cũ lưu ở `results/{ri,sla_capacity,experiments}_harqslot`
+- [x] **Đo lại r_i + dung lượng SLA** (seed 1–7) với HARQ mới — xong 2026-11-14 (`results/ri`, `results/sla_capacity`)
+  - r_i tuyến tính hơn: R² ≥ 0,997 ở seed chính (HARQ cũ: thấp nhất 0,974); hệ số b của mMTC ổn định 0,86–1,05 Mbit/s/RBG (cũ 0,62–1,04, có chặn a dương vô lý)
+  - Dung lượng SLA (tiêu chí nghiêm, 0 epoch vi phạm) tăng mạnh ở quota nhỏ, ví dụ seed 2: URLLC x=5 2,6 → 4,6; mMTC x=5 2,7 → 3,8; eMBB x=35 33,7 → 43,3 Mbit/s
+  - c(x) **đơn điệu** ở mọi slice của seed 1, 2, 5, 6 (các chỗ tụt do HARQ đã hết). Còn 1 điểm lõm: seed 3 mMTC x=8, 10 (NACK 7–8% so với 2% ở x=7 → mất gói ~0,5–1% ngay ở tải thấp; nghi do fading chọn lọc tần số ở RBG mới thêm vào khối) — làm mượt isotonic xử lý
+  - Seed 4 (URLLC x ≤ 10 không đạt SLA ở mọi tải) và seed 7 (URLLC ~½ các seed khác) vẫn là trường hợp biên như trước
+- [x] **Hiệu chỉnh lại lưu lượng** (2026-11-14): tăng ×1,2 → eMBB 31, URLLC 6 (+ burst 12–17), mMTC 5,4 Mbit/s. Tải trung bình 73–82% cell, quá tải 3–7% epoch (trung bình 5%), 98% số epoch quá tải nằm trong burst URLLC
+- [x] **Chạy lại oracle + static** (2026-11-14, `results/experiments/summary.txt`, 5 seed × 600 epoch) — **oracle đạt**:
+
+  | Tỉ lệ epoch vi phạm SLA | eMBB | URLLC | mMTC |
+  |---|---|---|---|
+  | Static — epoch bình thường | 36,4% | 5,7% | 5,0% |
+  | Static — epoch quá tải | 75,0% | 94,1% | 1,1% |
+  | **Oracle — epoch bình thường** | **1,8%** | **2,6%** | **2,9%** |
+  | Oracle — epoch quá tải | 59,4% | 50,0% | 38,9% |
+  | (Oracle trước khi sửa HARQ — bình thường) | 29,0% | 31,8% | 22,3% |
+
+  - Oracle dùng ít tài nguyên hơn: 15,9 RBG/slot bỏ trống so với 17,6 của static. Quota thay đổi trung bình 1,07 RBG/epoch
+  - Static (50/30/20) thiếu nặng cho eMBB với lưu lượng mới (vi phạm 38%), thừa cho URLLC (dùng 6,7/15 RBG); seed 1 mMTC vi phạm 24% ở static
+  - Còn lại ở oracle: seed 1 mMTC 10,8%, seed 2 URLLC 8,2%, seed 6 eMBB 7,8% — cần xem có phải do điểm biên của c(x) không
+- [x] **Baseline static (RQ1) — kết quả sơ bộ:** static vừa **lãng phí** (~22 RBG/slot bỏ trống; URLLC dùng 5,7/15 RBG) vừa **thiếu ở đỉnh tải** (eMBB vi phạm 88% epoch quá tải). Vi phạm chủ yếu dồn vào đỉnh eMBB và burst URLLC
+- [ ] (tùy chọn) Chạy lại kiểm chứng quota với cấu hình link adaptation mới
+
+### 🔄 Tuần 2 trở đi
+- [x] Hàm phân bổ chung: x_req = quota nhỏ nhất có dung lượng SLA c(x) ≥ λ (`SlaCapacityModel.demand`); quá tải → giữ x_min, chia phần còn lại theo nhu cầu
+- [x] Chính sách reactive (giữ giá trị đo của epoch trước) và predictive (ARIMA) trong `run_experiment.py --policy reactive|predictive`; đọc lưu lượng đo được từ lần chạy static cùng kịch bản; epoch 0 dùng quota static
+- [x] **Hai kịch bản lưu lượng** (quyết định 2026-11-16): `slow` = cấu hình hiện tại (chu kỳ 300 epoch); `fast` = như trên nhưng chu kỳ 60 epoch (`traffic_trace.SCENARIOS`, `--scenario`). Mức quá tải như nhau (~5,5% epoch) nên không cần hiệu chỉnh lại. Ở `fast`, ARIMA giảm MAE eMBB 20% so với naive (1,05 → 0,83 Mbit/s); EMA/Holt/MA tệ hơn naive
+- [x] **Chạy mô phỏng tuần 2** — xong 2026-11-18 (`results/experiments/summary_week2.txt`, `results/experiments_fast/summary.txt`)
+  - **Đợt 1 xong (2026-11-17)**, kịch bản slow, tỉ lệ epoch vi phạm (toàn bộ / epoch bình thường):
+
+    | | eMBB | URLLC | mMTC | RBG bỏ trống/slot | Δquota/epoch |
+    |---|---|---|---|---|---|
+    | Static | 38,3 / 36,4% | 10,2 / 5,7% | 4,9 / 5,0% | 17,6 | 0 |
+    | **Reactive** | **5,2 / 3,0%** | **7,2 / 3,9%** | **6,4 / 5,1%** | 16,0 | 1,40 |
+    | Predictive (ARIMA) | 5,6 / 4,0% | 8,5 / 4,4% | 4,6 / 3,4% | 16,0 | 1,12 |
+    | Oracle | 4,7 / 1,8% | 5,1 / 2,6% | 4,5 / 2,9% | 15,9 | 1,07 |
+
+  - **Đợt 2 xong (2026-11-17 ~22h)**: slow predictive (dòng ARIMA ở bảng trên) — **không hơn reactive một cách có ý nghĩa** (eMBB 5,6 vs 5,2%, CI ±3%), URLLC tệ hơn (8,5 vs 7,2%: ARIMA phản ứng quá mức sau burst, đúng như phân tích dự báo), mMTC tốt hơn (4,6 vs 6,4%: làm mượt nhiễu đo), quota ổn định hơn (Δ 1,12 vs 1,40 RBG/epoch). Fast oracle: eMBB 6,0 / 1,7%, URLLC 5,6 / 2,1%, mMTC 4,2 / 2,3%
+  - **Đợt 3 xong (2026-11-18), kịch bản fast** (chu kỳ 60 epoch), vi phạm toàn bộ / epoch bình thường:
+
+    | | eMBB | URLLC | mMTC | RBG bỏ trống/slot | Δquota/epoch |
+    |---|---|---|---|---|---|
+    | Static | 38,3 / 35,2% | 10,1 / 5,2% | 5,1 / 5,2% | 17,6 | 0 |
+    | Reactive | 18,0 / 14,8% | 7,3 / 3,4% | 6,1 / 4,5% | 16,1 | 1,63 |
+    | **Predictive (ARIMA)** | **8,9 / 5,8%** | 9,5 / 4,6% | 5,0 / 3,5% | 16,0 | 1,63 |
+    | Oracle | 6,0 / 1,7% | 5,6 / 2,1% | 4,2 / 2,3% | 15,9 | 1,44 |
+
+  - **RQ3: khi lưu lượng biến đổi nhanh, dự báo giúp rõ cho eMBB**: vi phạm giảm một nửa (18,0 → 8,9%), tốt hơn ở 4/5 seed (seed 3 ngang). Hiệu theo cặp seed: 9,1 ± 9,2 điểm % (CI 95%, 5 seed — vừa chạm 0; cần thêm seed để chắc). Reactive tụt mạnh ở slow → fast (5,2 → 18,0%) vì luôn trễ 1 epoch ở sườn lên của chu kỳ
+  - URLLC: predictive vẫn tệ hơn reactive ở cả hai kịch bản (ARIMA phản ứng quá mức sau burst) → nên dùng bộ dự báo riêng cho từng slice (naive cho URLLC)
+  - Reactive đã thu hẹp gần hết khoảng cách static → oracle. URLLC: ngoài burst reactive = oracle (2,7%); **ở epoch đầu burst reactive vi phạm 100%** (oracle 28%), các epoch còn lại của burst 46% (oracle 33%) → phần thua oracle gần như toàn bộ do burst onset
+- [x] **Dự báo đơn giản** (2026-11-16, `tools/forecast.py`, kết quả `results/forecast/{metrics.csv,summary.txt}`): naive (= đầu vào reactive), MA 3/5/10, EMA 0,3/0,5/0,8, Holt, ARIMA (bậc chọn theo AIC trên trace huấn luyện riêng — seed 101–103 — rồi giữ nguyên tham số khi áp lên seed thử, không fit lại)
+  - Đại lượng dự báo: tốc độ λ(t) của trace; quan sát: lưu lượng đo được `gen_bits` của các epoch trước. Lưu lượng sinh ra **không phụ thuộc chính sách** (oracle và static giống hệt từng bit) nên dùng thẳng `gen_bits` của các lần chạy static; mô hình Poisson thay thế cho kết quả gần như trùng
+  - Ngoài MAE/RMSE còn đo theo RBG qua hàm chuyển: tỉ lệ epoch cấp thiếu, số RBG thiếu/thừa trung bình
+- [x] **Phân tích khả năng dự báo của lưu lượng hiện tại** (5 seed × 600 epoch, dự báo 1 bước):
+
+  | MAE (Mbit/s) | naive | MA5 | EMA 0,8 | Holt | ARIMA |
+  |---|---|---|---|---|---|
+  | eMBB (31) | 0,74 | 0,92 | 0,70 | 0,72 | 0,70 |
+  | URLLC (6) | **0,55** | 1,31 | 0,63 | 1,00 | 0,75 |
+  | URLLC — epoch đầu burst | 14,6 | 14,1 | 14,5 | 14,5 | 14,4 |
+  | mMTC (5,4) | 0,11 | 0,15 | 0,11 | 0,12 | 0,11 |
+
+  - **Với lưu lượng hiện tại, giữ giá trị cũ (reactive) gần như tối ưu**: mọi bộ dự báo chênh < 0,05 RBG/epoch so với naive. Lý do: chu kỳ 300 epoch quá chậm (thay đổi ≤ 0,26 Mbit/s/epoch, nhỏ hơn nhiễu Poisson ~0,6 Mbit/s của eMBB), AR(1) φ = 0,9 gần bước ngẫu nhiên; dự báo xa hơn (2–5 epoch) cũng vậy
+  - **Sai số lớn nhất là thời điểm bắt đầu burst URLLC** (~14,5 Mbit/s với mọi phương pháp): không bộ dự báo nhân quả nào đoán được — đây là chỗ biên an toàn (robust) mới có tác dụng
+  - Khi rút chu kỳ xuống 60 / 30 epoch: ARIMA giảm MAE eMBB 20% / 54% so với naive (RBG thiếu 0,39 → 0,32 / 0,66 → 0,34), còn EMA/Holt tệ hơn naive → **độ khó dự báo điều chỉnh được bằng chu kỳ**
+  - Với URLLC, naive tốt nhất vì burst có dạng bậc thang; ARIMA/Holt phản ứng quá mức sau burst
+- [ ] Chính sách robust predictive
+- [ ] Phân tích độ nhạy theo sai số dự báo
+- [ ] Viết luận văn
+
+## Vấn đề mở / bị chặn
+
+- ✅ **CQI băng rộng + fading chọn lọc tần số → NACK lớn** (2026-10-13) — khắc phục 2026-10-14 bằng CQI băng con 4 PRB + CSI-RS/CSI-IM (CLAUDE.md 4e–4g).
+- ✅ **CSI dựa trên PDSCH tính nhiễu nội cell giả** (2026-10-14) — chuyển sang CSI-RS + CSI-IM (CLAUDE.md 4g).
+- ✅ **Oracle vi phạm SLA nhiều** — khắc phục 2026-11-14: nguyên nhân là HARQ chiếm trọn slot; sau khi sửa scheduler, đo lại dung lượng và hiệu chỉnh lưu lượng, oracle vi phạm 1,8/2,6/2,9% ở epoch bình thường. Chi tiết: lần 1 (2026-10-13, mô hình backlog): eMBB 53%, URLLC 35%, mMTC 13% ở epoch không quá tải; lần 2 (2026-10-25, mô hình SLA + link adaptation mới): eMBB 29%, URLLC 32%, mMTC 22% — vẫn tệ hơn static. Hàm chuyển lưu lượng → RBG chưa đủ tin cậy; phải sửa trước khi làm reactive/predictive.
+- ⚠️ **Hạn chế cần nêu trong luận văn:**
+  - Bỏ kẹp CQI băng con [-1,+2] của 3GPP (CLAUDE.md 4f)
+  - Kênh tĩnh, UE đứng yên → kết quả phụ thuộc mạnh vào vị trí UE (seed); seed 4 là trường hợp biên
+  - Một số UE mMTC/URLLC bị cấp MCS 0 do CQI cũ (ProjectIdea 6.1)
+- ⛔ Chưa commit git: cần cấu hình `git config user.name` / `user.email`
+
+## Nhật ký
+
+| Ngày | Việc đã làm |
+|---|---|
+| 2026-11-18 | Xong mô phỏng tuần 2. Slow: reactive ≈ predictive ≈ oracle (eMBB 5,2/5,6/4,7%). Fast: predictive giảm vi phạm eMBB một nửa so với reactive (18,0 → 8,9%); URLLC predictive tệ hơn reactive ở cả hai |
+| 2026-11-16 | Tuần 2: bộ dự báo (naive, MA, EMA, Holt, ARIMA) + đánh giá theo RBG. Với lưu lượng hiện tại naive gần tối ưu; sai số chính là lúc burst URLLC bắt đầu; chu kỳ ngắn (30–60 epoch) mới làm ARIMA hơn naive rõ → chọn 2 kịch bản slow/fast; cài reactive + predictive (ARIMA); chạy mô phỏng (~15 giờ) |
+| 2026-11-14 | Đo lại xong với HARQ trong khối slice: r_i tuyến tính hơn, c(x) đơn điệu và cao hơn ở quota nhỏ. Hiệu chỉnh lưu lượng 31/6(+12–17)/5,4 Mbit/s; chạy lại oracle + static: **oracle đạt** (vi phạm 1,8/2,6/2,9% ở epoch bình thường so với static 36/6/5%) |
+| 2026-11-03 | Tìm ra nguyên nhân oracle thua static (HARQ của slice quota hẹp chặn slot mọi slice); sửa scheduler: HARQ trong khối slice, kiểm chứng quota PASS; đo lại r_i + dung lượng SLA |
+| 2026-10-28 | Phân tích oracle vs static (5 seed × 600 epoch): static vi phạm eMBB 15%, URLLC 9%, mMTC 0,6%, 22 RBG bỏ trống/slot; oracle vi phạm 30/32/22% → kiểm chứng oracle không đạt, đang tìm nguyên nhân |
+| 2026-10-25 | Chạy lại oracle và baseline static song song (10 tiến trình) |
+| 2026-10-14 | Oracle (mô hình SLA, lưu lượng mới) khởi chạy rồi tạm dừng do tắt máy — cần chạy lại `results/run_oracle.sh` |
+| 2026-10-14 | Đo lại lần 2 xong (CSI-RS + CSI-IM): dung lượng SLA tăng rõ ở cả 3 slice. Chọn seed chính 1, 2, 3, 5, 6 (seed 4 trường hợp biên, bỏ seed 7). Mô hình dung lượng làm mượt isotonic (điểm lõm do HARQ chiếm trọn slot). Hiệu chỉnh lưu lượng 26/5(+10–14)/4,5 Mbps. Chạy oracle |
+| 2026-10-14 | Đo lại xong nhưng lộ lỗi CSI dựa trên PDSCH (nhiễu nội cell giả → MCS sụt khi tải cao); chuyển sang CSI-RS + CSI-IM, thử nghiệm: MCS ổn định, URLLC p99 3–6 ms; đo lại lần 2 |
+| 2026-10-14 | Tìm ra CQI băng rộng là gốc của NACK lớn; chuyển sang CSI-RS + CQI băng con; đo lại r_i và dung lượng SLA cho seed 1–7 |
+| 2026-10-13 | Đo dung lượng SLA (CQI băng rộng); seed 4 URLLC không khả thi |
+| 2026-10-13 | Hiệu chỉnh lưu lượng (eMBB 20/URLLC 4/mMTC 3 Mbps); kiểm chứng oracle không đạt SLA → cần mô hình dung lượng theo SLA |
+| 2026-10-13 | Đo r_i 5 seed, chọn mô hình dung lượng riêng theo seed; tạo PROGRESS.md và README.md |
+| trước đó | Cài môi trường; viết lại toàn bộ mã; scheduler theo slice + kiểm chứng; kịch bản chính; bộ sinh trace; quyết định HARQ |
