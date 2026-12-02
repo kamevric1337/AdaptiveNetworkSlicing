@@ -17,6 +17,7 @@ Forecasters (one value per epoch, nan when there is no history yet):
     holt         Holt's linear trend (double exponential smoothing)
     arima        ARIMA(p,d,q) chosen by AIC on separate training traces (trace seeds 101-103,
                  same scenario), parameters frozen and applied to the test series (no refit)
+    hybrid       ARIMA for eMBB and mMTC, naive for URLLC
 
 Metrics, per slice, over epochs >= --warmup:
     mae, rmse (Mbit/s), mape (%)  error of the forecast against lambda(t)
@@ -151,7 +152,23 @@ def forecasters(arima: Arima | None) -> dict:
     f["holt"] = lambda y, s: holt(y)
     if arima is not None:
         f["arima"] = arima
+        # per slice: ARIMA where the load is smooth, last value for URLLC, whose step-like
+        # bursts make ARIMA overshoot after every burst (results/forecast, 2026-11-16)
+        f["hybrid"] = lambda y, s: naive(y) if s == "urllc" else arima(y, s)
     return f
+
+
+def margins(config: dict, f, q: float, epochs: int, warmup: int = 10) -> dict:
+    """Safety margin per slice (bit/s, >= 0): the q-quantile of the one-step error
+    lambda(t) - forecast(t) of forecaster f on the training traces (TRAIN_SEEDS, Poisson
+    observations), so the test seeds are never used to set it."""
+    res = {s: [] for s in al.SLICES}
+    for seed in TRAIN_SEEDS:
+        tr = tt.generate(config, epochs, seed, set(tt.COMPONENTS))
+        obs = observed(tr, seed, source="poisson")
+        for s in al.SLICES:
+            res[s].append((tr[s].to_numpy() - f(obs[s].to_numpy(float), s))[warmup:])
+    return {s: max(float(np.nanquantile(np.concatenate(v), q)), 0.0) for s, v in res.items()}
 
 
 # ---------------------------------------------------------------- evaluation

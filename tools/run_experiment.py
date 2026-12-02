@@ -12,7 +12,12 @@ Policies:
              function uses the SLA capacity model by default (--model).
     reactive     transfer function fed with the load measured in the previous epoch (naive
                  forecast of tools/forecast.py)
-    predictive   transfer function fed with a one-step forecast (--forecaster, default arima)
+    predictive   transfer function fed with a one-step forecast (--forecaster, default arima;
+                 hybrid = ARIMA for eMBB/mMTC, last value for URLLC)
+    robust       predictive quotas (--forecaster, default hybrid) plus, from the RBGs they leave
+                 idle, the RBGs for forecast + margin; margin = --quantile of the forecast error
+                 on the training traces (forecast.margins). Never takes RBGs from another
+                 slice's forecast demand (allocation.allocate_robust).
 
 reactive and predictive read the measured load (gen_bits) from the static run of the same
 scenario and seed, so the static policy must be run first. In epoch 0 (no history) they use
@@ -51,17 +56,27 @@ def quotas(policy: str, trace: pd.DataFrame, seed: int, args) -> pd.DataFrame:
         return al.allocate(trace, model)
     obs = fc.observed(trace, seed, source="sim", root=args.out)
     name = "naive" if policy == "reactive" else args.forecaster
-    f = fc.forecasters(args.arima if name == "arima" else None)[name]
+    f = fc.forecasters(args.arima)[name]
     loads = pd.DataFrame({"epoch": trace.epoch, **{s: f(obs[s].to_numpy(float), s) for s in al.SLICES}})
     missing = loads[al.SLICES].isna().any(axis=1).to_numpy()
-    q = al.allocate(loads.fillna(0.0), model)
+    if policy == "robust":
+        q = al.allocate_robust(loads.fillna(0.0), args.margin, model)
+    else:
+        q = al.allocate(loads.fillna(0.0), model)
     q.loc[missing, al.SLICES] = [static[s] for s in al.SLICES]
     return q
 
 
+def policy_tag(args) -> str:
+    if args.policy == "robust":
+        return f"robust-{args.forecaster}-q{round(100 * args.quantile)}"
+    if args.policy == "predictive" and args.forecaster != "arima":
+        return f"predictive-{args.forecaster}"
+    return args.policy
+
+
 def run_seed(seed: int, args) -> str:
-    tag = f"{args.policy}_s{seed}" if args.policy != "predictive" or args.forecaster == "arima" \
-        else f"predictive-{args.forecaster}_s{seed}"
+    tag = f"{policy_tag(args)}_s{seed}"
     run_dir = args.out / tag
     if (run_dir / f"{tag}_epochs.csv").exists():
         return f"skip {tag}"
@@ -81,9 +96,11 @@ def run_seed(seed: int, args) -> str:
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--policy", choices=["static", "oracle", "reactive", "predictive"], required=True)
+    p.add_argument("--policy", choices=["static", "oracle", "reactive", "predictive", "robust"], required=True)
     p.add_argument("--scenario", choices=list(tt.SCENARIOS), default="slow", help="traffic scenario")
-    p.add_argument("--forecaster", default="arima", help="predictive: method name of tools/forecast.py")
+    p.add_argument("--forecaster", help="predictive/robust: method name of tools/forecast.py "
+                   "(default: arima for predictive, hybrid for robust)")
+    p.add_argument("--quantile", type=float, default=0.99, help="robust: quantile of the forecast error")
     p.add_argument("--shares", type=float, nargs=3, default=[0.5, 0.3, 0.2])
     p.add_argument("--model", choices=["sla", "backlog"], default="sla",
                    help="capacity model of the transfer function (backlog = a + b*x with kappa)")
@@ -93,10 +110,15 @@ def main():
     p.add_argument("--out", type=Path, help="default: results/experiments[_<scenario>]")
     args = p.parse_args()
     args.out = args.out or fc.experiments_root(args.scenario)
+    args.forecaster = args.forecaster or ("hybrid" if args.policy == "robust" else "arima")
     args.arima = None
-    if args.policy == "predictive" and args.forecaster == "arima":
+    if args.policy in ("predictive", "robust") and args.forecaster in ("arima", "hybrid"):
         args.arima = fc.Arima(tt.SCENARIOS[args.scenario], set(tt.COMPONENTS), args.epochs)
         print(f"ARIMA orders: {args.arima.orders}", flush=True)
+    if args.policy == "robust":
+        f = fc.forecasters(args.arima)[args.forecaster]
+        args.margin = fc.margins(tt.SCENARIOS[args.scenario], f, args.quantile, args.epochs)
+        print("margin Mbit/s:", {s: round(v / 1e6, 2) for s, v in args.margin.items()}, flush=True)
     with cf.ThreadPoolExecutor(args.jobs) as ex:
         for msg in ex.map(lambda s: run_seed(s, args), args.seeds):
             print(msg, flush=True)

@@ -69,7 +69,7 @@ systemd-oomd đã **kill cả terminal chứa Claude Code** khi build với `-j4
 - `tools/measure_sla_capacity.py`: đo **dung lượng theo SLA** c(x) — tải Poisson lớn nhất mà quota x còn giữ SLA (tải slice đích tăng theo 11 bậc 0,3…1,0 × (a+b·x), bước 5% quanh 0,55–0,9, mỗi bậc 6 epoch, bỏ 2 epoch đầu; bậc đạt nếu ≤ 25% epoch vi phạm). Output `results/sla_capacity/{levels,sla_capacity}.csv`.
 - Mô phỏng 600 epoch ≈ 90–110 phút khi chạy 5 tiến trình song song; RAM mỗi tiến trình tăng dần tới ~300 MB (giữ mẫu trễ của mọi gói).
 - `tools/forecast.py`: bộ dự báo 1 bước (naive, MA, EMA, Holt, ARIMA tham số cố định từ trace huấn luyện seed 101–103) và đánh giá (MAE + RBG thiếu/thừa qua hàm chuyển); `--scenarios` tách theo thành phần lưu lượng. Quan sát = `gen_bits` của lần chạy static (lưu lượng sinh ra không phụ thuộc chính sách), đích = λ(t) của trace. Kết quả `results/forecast/`.
-- Chính sách reactive/predictive (2026-11-16): `run_experiment.py --policy reactive|predictive [--forecaster arima]`, `--scenario slow|fast` (`traffic_trace.SCENARIOS`: slow = DEFAULT_CONFIG chu kỳ 300 epoch, kết quả `results/experiments`; fast = chu kỳ 60 epoch, `results/experiments_fast`). Phải chạy static của kịch bản trước (lấy `gen_bits` làm lưu lượng đo được). Epoch 0 dùng quota static. Robust predictive: `TODO`.
+- Chính sách reactive/predictive (2026-11-16): `run_experiment.py --policy reactive|predictive [--forecaster arima|hybrid|<tên trong forecast.py>]` (hybrid = ARIMA cho eMBB/mMTC, naive cho URLLC; tag `predictive-<forecaster>` khi khác arima), `--scenario slow|fast` (`traffic_trace.SCENARIOS`: slow = DEFAULT_CONFIG chu kỳ 300 epoch, kết quả `results/experiments`; fast = chu kỳ 60 epoch, `results/experiments_fast`). Phải chạy static của kịch bản trước (lấy `gen_bits` làm lưu lượng đo được). Epoch 0 dùng quota static. Robust (2026-12-01): `--policy robust [--quantile 0.99] [--forecaster hybrid]`, tag `robust-<forecaster>-q<100q>`; biên = phân vị sai số dự báo trên trace huấn luyện (`forecast.margins`), cộng thêm **chỉ từ RBG bỏ trống** sau khi chia theo dự báo (`allocation.allocate_robust`/`share_spare`).
 
 ## Kiến trúc chính
 
@@ -126,8 +126,8 @@ Mỗi slice × mỗi epoch: thông lượng, độ trễ (trung bình, p99), t�
 ## Việc tiếp theo (theo kế hoạch)
 
 - **Tuần 1 (xong 2026-11-14)**: đo `r_i`, dung lượng SLA, chỉnh lưu lượng, baseline static + oracle (RQ1).
-- **Tuần 2 (đang làm)**: phân tích lưu lượng, mô hình dự báo đơn giản (`tools/forecast.py`), reactive + predictive trên 2 kịch bản slow/fast.
-- Tuần 3–4: reactive vs predictive.
+- **Tuần 2 (xong 2026-11-18)**: phân tích lưu lượng, mô hình dự báo đơn giản (`tools/forecast.py`), reactive + predictive trên 2 kịch bản slow/fast.
+- **Tuần 3–4 (đang làm)**: reactive vs predictive — dự báo theo slice (hybrid), thêm seed.
 - Tuần 5–7: tối ưu phân bổ, phân tích sai số dự báo, robust.
 - Tuần 8–9: thí nghiệm đầy đủ, viết luận văn.
 

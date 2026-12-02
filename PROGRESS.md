@@ -3,7 +3,7 @@
 Elastic and Predictive Network Slicing under Dynamic Traffic Demand (ns-3.48 + 5G-LENA v5.1).
 Hướng dẫn kỹ thuật và quyết định thiết kế: xem `CLAUDE.md`. File này chỉ theo dõi **đã làm gì, đang làm gì, còn lại gì**.
 
-Cập nhật lần cuối: 2026-11-18
+Cập nhật lần cuối: 2026-11-30
 
 Ký hiệu: ✅ xong · 🔄 đang làm · ⬜ chưa làm · ⛔ bị chặn
 
@@ -132,6 +132,12 @@ Ký hiệu: ✅ xong · 🔄 đang làm · ⬜ chưa làm · ⛔ bị chặn
 
   - **RQ3: khi lưu lượng biến đổi nhanh, dự báo giúp rõ cho eMBB**: vi phạm giảm một nửa (18,0 → 8,9%), tốt hơn ở 4/5 seed (seed 3 ngang). Hiệu theo cặp seed: 9,1 ± 9,2 điểm % (CI 95%, 5 seed — vừa chạm 0; cần thêm seed để chắc). Reactive tụt mạnh ở slow → fast (5,2 → 18,0%) vì luôn trễ 1 epoch ở sườn lên của chu kỳ
   - URLLC: predictive vẫn tệ hơn reactive ở cả hai kịch bản (ARIMA phản ứng quá mức sau burst) → nên dùng bộ dự báo riêng cho từng slice (naive cho URLLC)
+- [x] **Bộ dự báo theo slice `hybrid`** (2026-11-30): ARIMA cho eMBB/mMTC, giữ giá trị cũ cho URLLC (`--forecaster hybrid`, tag `predictive-hybrid`). Offline tốt nhất ở cả hai kịch bản (URLLC MAE 0,75 → 0,55 Mbit/s so với ARIMA; eMBB fast 1,05 → 0,84 so với naive)
+- [x] **Mô phỏng predictive-hybrid** slow + fast (2026-12-01, `results/experiments*/summary_hybrid.txt`). Tỉ lệ vi phạm (mọi epoch, 5 seed) eMBB / URLLC / mMTC:
+  - slow: hybrid 6,4 / 7,3 / 5,8 % — predictive (ARIMA) 5,6 / 8,5 / 4,6 — reactive 5,2 / 7,2 / 6,4 — oracle 4,7 / 5,1 / 4,5
+  - fast: hybrid 9,8 / 7,4 / 5,7 % — predictive 8,9 / 9,5 / 5,0 — reactive 18,0 / 7,3 / 6,1 — oracle 6,0 / 5,6 / 4,2
+  - URLLC của hybrid ≈ reactive (quota URLLC trùng reactive ở >99 % epoch), tốt hơn ARIMA ~1–2 điểm; eMBB ở fast giữ phần lớn lợi ích của ARIMA so với reactive (9,8 vs 18,0). Hybrid là đánh đổi, không trội hoàn toàn.
+  - ⚠️ Nhiễu mô phỏng: quota mMTC của hybrid và predictive giống hệt nhau (≥99,7 % epoch) nhưng vi phạm mMTC vẫn khác tới 5 điểm/seed (seed 3: 4,8 vs 10,3 %) — đổi quota URLLC làm thay đổi bộ lập lịch/luồng ngẫu nhiên chung. Chênh lệch mMTC ~1–2 điểm giữa các chính sách (kể cả predictive vs reactive) **không có ý nghĩa**; cần thêm seed và so sánh ghép cặp.
   - Reactive đã thu hẹp gần hết khoảng cách static → oracle. URLLC: ngoài burst reactive = oracle (2,7%); **ở epoch đầu burst reactive vi phạm 100%** (oracle 28%), các epoch còn lại của burst 46% (oracle 33%) → phần thua oracle gần như toàn bộ do burst onset
 - [x] **Dự báo đơn giản** (2026-11-16, `tools/forecast.py`, kết quả `results/forecast/{metrics.csv,summary.txt}`): naive (= đầu vào reactive), MA 3/5/10, EMA 0,3/0,5/0,8, Holt, ARIMA (bậc chọn theo AIC trên trace huấn luyện riêng — seed 101–103 — rồi giữ nguyên tham số khi áp lên seed thử, không fit lại)
   - Đại lượng dự báo: tốc độ λ(t) của trace; quan sát: lưu lượng đo được `gen_bits` của các epoch trước. Lưu lượng sinh ra **không phụ thuộc chính sách** (oracle và static giống hệt từng bit) nên dùng thẳng `gen_bits` của các lần chạy static; mô hình Poisson thay thế cho kết quả gần như trùng
@@ -149,7 +155,10 @@ Ký hiệu: ✅ xong · 🔄 đang làm · ⬜ chưa làm · ⛔ bị chặn
   - **Sai số lớn nhất là thời điểm bắt đầu burst URLLC** (~14,5 Mbit/s với mọi phương pháp): không bộ dự báo nhân quả nào đoán được — đây là chỗ biên an toàn (robust) mới có tác dụng
   - Khi rút chu kỳ xuống 60 / 30 epoch: ARIMA giảm MAE eMBB 20% / 54% so với naive (RBG thiếu 0,39 → 0,32 / 0,66 → 0,34), còn EMA/Holt tệ hơn naive → **độ khó dự báo điều chỉnh được bằng chu kỳ**
   - Với URLLC, naive tốt nhất vì burst có dạng bậc thang; ARIMA/Holt phản ứng quá mức sau burst
-- [ ] Chính sách robust predictive
+- [x] **Chính sách robust predictive** (2026-12-01, `run_experiment.py --policy robust [--quantile q] [--forecaster hybrid]`): quota predictive (hybrid) + biên an toàn = phân vị q của sai số dự báo trên trace huấn luyện (seed 101–103), **chỉ lấy từ RBG đang bỏ trống** (`allocation.allocate_robust`, không bao giờ lấy RBG của slice khác). Sai số URLLC hai đỉnh: phân vị 98 % ≈ 0,5 Mbit/s, 99 % ≈ 14 Mbit/s (= burst onset). Offline (slow, q99): URLLC nhận đủ biên ở 45 % lần burst bắt đầu (lúc đó cell gần quá tải), RBG thiếu ở onset giảm từ ~13 xuống trung vị ~3; RBG trống 12,8 → 1,9/slot
+- [ ] 🔄 **Mô phỏng robust q99 + q95**, slow + fast — khởi chạy 2026-12-01 (`results/run_robust.sh`, ~10 giờ) → `results/experiments*/summary_robust.txt`
+  - **q99 xong 2026-12-02** (vi phạm mọi epoch eMBB / URLLC / mMTC): slow 3,3 / 4,1 / **18,4** % (hybrid 6,4 / 7,3 / 5,8; oracle 4,7 / 5,1 / 4,5); fast 4,8 / 4,9 / **17,1** % (hybrid 9,8 / 7,4 / 5,7; oracle 6,0 / 5,6 / 4,2). Epoch bình thường: URLLC 0,5 %, eMBB 1,1–1,3 %. RBG trống chỉ giảm 16,0 → 15,7/slot (used), quota URLLC TB 17,8.
+  - ⚠️ **mMTC xấu đi do vị trí khối RBG, không do thiếu RBG** (quota mMTC 8,1 ≥ hybrid 7,8): khối xếp eMBB→URLLC→mMTC, biên URLLC đẩy khối mMTC từ RBG ~32–41 lên ~43–51 và làm nó dịch theo từng epoch. Seed 1: NACK 1,2 → 6,1 %, epoch mất gói >1 % 13 → 65 %; seed 2: 3,0 → 7,0 %, 5 → 27 %; seed 3 không bị (0 %). Static (mMTC cố định ở 41–51, 10 RBG) seed 1 cũng mất gói 24 % → đầu trên dải tần là vùng fading của UE mMTC seed 1. Mô hình c(x) không tính vị trí khối.
 - [ ] Phân tích độ nhạy theo sai số dự báo
 - [ ] Viết luận văn
 
@@ -168,6 +177,9 @@ Ký hiệu: ✅ xong · 🔄 đang làm · ⬜ chưa làm · ⛔ bị chặn
 
 | Ngày | Việc đã làm |
 |---|---|
+| 2026-11-30 | Thêm bộ dự báo theo slice (hybrid: ARIMA eMBB/mMTC, naive URLLC); chạy mô phỏng predictive-hybrid cho 2 kịch bản |
+| 2026-12-01 | Thêm chính sách robust (biên theo phân vị sai số, chỉ dùng RBG trống); chạy q99/q95 cho 2 kịch bản |
+| 2026-12-01 | Kết quả predictive-hybrid: URLLC ≈ reactive, eMBB fast gần ARIMA; phát hiện nhiễu liên-slice ~5 điểm/seed ở mMTC → cần thêm seed |
 | 2026-11-18 | Xong mô phỏng tuần 2. Slow: reactive ≈ predictive ≈ oracle (eMBB 5,2/5,6/4,7%). Fast: predictive giảm vi phạm eMBB một nửa so với reactive (18,0 → 8,9%); URLLC predictive tệ hơn reactive ở cả hai |
 | 2026-11-16 | Tuần 2: bộ dự báo (naive, MA, EMA, Holt, ARIMA) + đánh giá theo RBG. Với lưu lượng hiện tại naive gần tối ưu; sai số chính là lúc burst URLLC bắt đầu; chu kỳ ngắn (30–60 epoch) mới làm ARIMA hơn naive rõ → chọn 2 kịch bản slow/fast; cài reactive + predictive (ARIMA); chạy mô phỏng (~15 giờ) |
 | 2026-11-14 | Đo lại xong với HARQ trong khối slice: r_i tuyến tính hơn, c(x) đơn điệu và cao hơn ở quota nhỏ. Hiệu chỉnh lưu lượng 31/6(+12–17)/5,4 Mbit/s; chạy lại oracle + static: **oracle đạt** (vi phạm 1,8/2,6/2,9% ở epoch bình thường so với static 36/6/5%) |

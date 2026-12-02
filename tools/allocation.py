@@ -114,6 +114,36 @@ def share_cell(demand: dict, num_rbg: int = NUM_RBG) -> dict:
     return quota
 
 
+def share_spare(base: dict, extra: dict, num_rbg: int = NUM_RBG) -> dict:
+    """Add the extra RBGs (safety margins) to the base quotas, using only the RBGs the base
+    quotas leave idle: all of them if they fit, else the idle RBGs split in proportion to the
+    extra (largest remainder). The base quotas are never reduced."""
+    spare = num_rbg - sum(base.values())
+    want = sum(extra.values())
+    if want <= spare:
+        return {s: base[s] + extra[s] for s in SLICES}
+    exact = {s: spare * extra[s] / want for s in SLICES}
+    add = {s: math.floor(exact[s]) for s in SLICES}
+    left = spare - sum(add.values())
+    for s in sorted(SLICES, key=lambda s: exact[s] - add[s], reverse=True)[:left]:
+        add[s] += 1
+    return {s: base[s] + add[s] for s in SLICES}
+
+
+def allocate_robust(loads: pd.DataFrame, margin: dict, model, num_rbg: int = NUM_RBG) -> pd.DataFrame:
+    """Robust quotas: the shared transfer function applied to the forecast (as in allocate),
+    plus, from the RBGs left idle, the RBGs needed for the forecast + margin[slice] (bit/s)."""
+    base = {s: model.demand(s, loads[s].values) for s in SLICES}
+    high = {s: model.demand(s, loads[s].values + margin[s]) for s in SLICES}
+    rows = []
+    for t in range(len(loads)):
+        b = share_cell({s: int(base[s][t]) for s in SLICES}, num_rbg)
+        rows.append(share_spare(b, {s: max(int(high[s][t]) - b[s], 0) for s in SLICES}, num_rbg))
+    out = pd.DataFrame(rows, columns=SLICES)
+    out.insert(0, "epoch", loads["epoch"].values)
+    return out
+
+
 def allocate(loads: pd.DataFrame, model: CapacityModel, num_rbg: int = NUM_RBG) -> pd.DataFrame:
     """Quota table (epoch,embb,urllc,mmtc) from a per-epoch load estimate table."""
     demand = {s: model.demand(s, loads[s].values) for s in SLICES}
