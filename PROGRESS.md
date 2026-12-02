@@ -159,6 +159,11 @@ Ký hiệu: ✅ xong · 🔄 đang làm · ⬜ chưa làm · ⛔ bị chặn
 - [ ] 🔄 **Mô phỏng robust q99 + q95**, slow + fast — khởi chạy 2026-12-01 (`results/run_robust.sh`, ~10 giờ) → `results/experiments*/summary_robust.txt`
   - **q99 xong 2026-12-02** (vi phạm mọi epoch eMBB / URLLC / mMTC): slow 3,3 / 4,1 / **18,4** % (hybrid 6,4 / 7,3 / 5,8; oracle 4,7 / 5,1 / 4,5); fast 4,8 / 4,9 / **17,1** % (hybrid 9,8 / 7,4 / 5,7; oracle 6,0 / 5,6 / 4,2). Epoch bình thường: URLLC 0,5 %, eMBB 1,1–1,3 %. RBG trống chỉ giảm 16,0 → 15,7/slot (used), quota URLLC TB 17,8.
   - ⚠️ **mMTC xấu đi do vị trí khối RBG, không do thiếu RBG** (quota mMTC 8,1 ≥ hybrid 7,8): khối xếp eMBB→URLLC→mMTC, biên URLLC đẩy khối mMTC từ RBG ~32–41 lên ~43–51 và làm nó dịch theo từng epoch. Seed 1: NACK 1,2 → 6,1 %, epoch mất gói >1 % 13 → 65 %; seed 2: 3,0 → 7,0 %, 5 → 27 %; seed 3 không bị (0 %). Static (mMTC cố định ở 41–51, 10 RBG) seed 1 cũng mất gói 24 % → đầu trên dải tần là vùng fading của UE mMTC seed 1. Mô hình c(x) không tính vị trí khối.
+  - **Phân tích vị trí khối mMTC (2026-12-02, `tools/block_position.py` → `results/block_position/`)**, gộp mọi chính sách, slow+fast, chỉ xét quota mMTC 7–9 RBG (khử độ rộng khối): tỉ lệ epoch vi phạm theo RBG cuối của khối
+    - seed 1: ≤40 → 0–1 %, 44–48 → 8 %, **48–53 → 75 %**; seed 2: ≤48 → 0–2 %, **48–53 → 34 %**; seed 3 ngược lại: **36–48 → 5–22 %**, 48–53 → 0,2 %; seed 5, 6: 0 % ở mọi vị trí. Vi phạm mMTC = 100 % do mất gói.
+    - Cơ chế: 1–2 UE mMTC ở xa có kênh fading chọn lọc tần số. Seed 1 UE 12, 15 (91–95 m): MCS 18 → 13–14 khi khối lên RBG ≥ 48, mất gói 0 → 18–20 %; seed 2 UE 16: NACK 5 → 59 % ở RBG 51–53; seed 3 UE 9: NACK 18–29 %, mất gói 2–4 % ở RBG 40–48.
+    - Khối **dịch chuyển** giữa các epoch không làm xấu hơn (epoch vừa dịch có tỉ lệ vi phạm thấp hơn hoặc bằng) → nguyên nhân là **vị trí**, không phải CQI cũ.
+    - Hệ quả: với bố trí khối eMBB→URLLC→mMTC, vị trí mMTC phụ thuộc quota của **slice khác**; chính sách nào lấp đầy dải tần (static 41–51, robust q99 ~43–51) đẩy mMTC lên đầu trên → so sánh mMTC giữa các chính sách bị nhiễu bởi vị trí, kết quả phụ thuộc may rủi của seed.
 - [ ] Phân tích độ nhạy theo sai số dự báo
 - [ ] Viết luận văn
 
@@ -180,6 +185,7 @@ Ký hiệu: ✅ xong · 🔄 đang làm · ⬜ chưa làm · ⛔ bị chặn
 | 2026-11-30 | Thêm bộ dự báo theo slice (hybrid: ARIMA eMBB/mMTC, naive URLLC); chạy mô phỏng predictive-hybrid cho 2 kịch bản |
 | 2026-12-01 | Thêm chính sách robust (biên theo phân vị sai số, chỉ dùng RBG trống); chạy q99/q95 cho 2 kịch bản |
 | 2026-12-01 | Kết quả predictive-hybrid: URLLC ≈ reactive, eMBB fast gần ARIMA; phát hiện nhiễu liên-slice ~5 điểm/seed ở mMTC → cần thêm seed |
+| 2026-12-02 | Robust q99 xong (URLLC/eMBB tốt hơn oracle, mMTC xấu); máy sập 3 lần — nghi ổ Netac (sdb), sao lưu sang ổ WD + push GitHub; phân tích vị trí khối mMTC: vi phạm phụ thuộc vị trí khối theo seed (seed 1 RBG 48–53: 75 %) |
 | 2026-11-18 | Xong mô phỏng tuần 2. Slow: reactive ≈ predictive ≈ oracle (eMBB 5,2/5,6/4,7%). Fast: predictive giảm vi phạm eMBB một nửa so với reactive (18,0 → 8,9%); URLLC predictive tệ hơn reactive ở cả hai |
 | 2026-11-16 | Tuần 2: bộ dự báo (naive, MA, EMA, Holt, ARIMA) + đánh giá theo RBG. Với lưu lượng hiện tại naive gần tối ưu; sai số chính là lúc burst URLLC bắt đầu; chu kỳ ngắn (30–60 epoch) mới làm ARIMA hơn naive rõ → chọn 2 kịch bản slow/fast; cài reactive + predictive (ARIMA); chạy mô phỏng (~15 giờ) |
 | 2026-11-14 | Đo lại xong với HARQ trong khối slice: r_i tuyến tính hơn, c(x) đơn điệu và cao hơn ở quota nhỏ. Hiệu chỉnh lưu lượng 31/6(+12–17)/5,4 Mbit/s; chạy lại oracle + static: **oracle đạt** (vi phạm 1,8/2,6/2,9% ở epoch bình thường so với static 36/6/5%) |
