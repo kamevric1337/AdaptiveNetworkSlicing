@@ -4,7 +4,7 @@ Hướng dẫn cho Claude Code khi làm việc với dự án này. Tài liệu 
 
 ## Đề tài
 
-**Elastic and Predictive Network Slicing under Dynamic Traffic Demand** — luận văn về phân bổ tài nguyên vô tuyến (RBG) cho 3 slice 5G (eMBB, URLLC, mMTC) tại một gNB khi lưu lượng thay đổi theo thời gian. So sánh 4 chính sách: **Static**, **Reactive**, **Predictive**, **Robust predictive**. Đánh giá hoàn toàn bằng mô phỏng **ns-3.48 + 5G-LENA v5.1** (module `nr`).
+**When Does Forecasting Pay Off? Elastic and Predictive Network Slicing under Dynamic Traffic Demand** (tên ban đầu, đổi ngày 2026-12-03: *Elastic and Predictive Network Slicing under Dynamic Traffic Demand*) — luận văn về phân bổ tài nguyên vô tuyến (RBG) cho 3 slice 5G (eMBB, URLLC, mMTC) tại một gNB khi lưu lượng thay đổi theo thời gian. So sánh 4 chính sách: **Static**, **Reactive**, **Predictive**, **Robust predictive**. Đánh giá hoàn toàn bằng mô phỏng **ns-3.48 + 5G-LENA v5.1** (module `nr`).
 
 Câu hỏi nghiên cứu: RQ1 (tác động biến động lên static), RQ2 (reactive), RQ3 (predictive có tốt hơn không), RQ4 (sai số dự báo chấp nhận được), RQ5 (mô hình đơn giản có đủ không, hay cần LSTM...).
 

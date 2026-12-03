@@ -1,4 +1,4 @@
-# Elastic and Predictive Network Slicing under Dynamic Traffic Demand
+# When Does Forecasting Pay Off? Elastic and Predictive Network Slicing under Dynamic Traffic Demand
 
 Mã nguồn luận văn về phân bổ tài nguyên vô tuyến cho ba slice 5G (**eMBB, URLLC, mMTC**) tại một gNB khi lưu lượng thay đổi theo thời gian. Mỗi epoch (1 s), một chính sách đặt số RBG (quota) cho từng slice. Sau đó scheduler MAC chia băng thông theo các quota đó trong từng slot. Đề tài so sánh bốn chính sách:
 

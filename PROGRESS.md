@@ -1,6 +1,6 @@
 # Tiến độ đề tài
 
-Elastic and Predictive Network Slicing under Dynamic Traffic Demand (ns-3.48 + 5G-LENA v5.1).
+When Does Forecasting Pay Off? Elastic and Predictive Network Slicing under Dynamic Traffic Demand (ns-3.48 + 5G-LENA v5.1). Tên ban đầu (đến 2026-12-03): Elastic and Predictive Network Slicing under Dynamic Traffic Demand.
 Hướng dẫn kỹ thuật và quyết định thiết kế: xem `CLAUDE.md`. File này chỉ theo dõi **đã làm gì, đang làm gì, còn lại gì**.
 
 Cập nhật lần cuối: 2026-12-02
@@ -212,6 +212,7 @@ Hình / bảng có sẵn cho slide:
 
 | Ngày | Việc đã làm |
 |---|---|
+| 2026-12-03 | Đổi tên đề tài (GVHD đồng ý) thành "When Does Forecasting Pay Off? Elastic and Predictive Network Slicing under Dynamic Traffic Demand": kết quả cho thấy dự báo chỉ có ích có điều kiện (kịch bản nhanh), sai số chính ở đầu đột biến xử lý bằng dự phòng; phạm vi, mô hình và số liệu giữ nguyên. Viết bản thảo báo cáo `BaoCao_draft.pdf` (Phụ lục A: lý do đổi tên) |
 | 2026-12-02 | Robust q99 xong (URLLC/eMBB tốt hơn oracle, mMTC xấu); máy sập 3 lần — nghi ổ Netac (sdb), sao lưu sang ổ WD + push GitHub; phân tích vị trí khối mMTC: vi phạm phụ thuộc vị trí khối theo seed (seed 1 RBG 51–52: 91 %), vẽ heatmap; cập nhật PROGRESS.md (tóm tắt cho slide) |
 | 2026-12-01 | Kết quả predictive-hybrid: URLLC ≈ reactive, eMBB fast gần ARIMA; phát hiện nhiễu liên-slice ~5 điểm/seed ở mMTC → cần thêm seed |
 | 2026-12-01 | Thêm chính sách robust (biên theo phân vị sai số, chỉ dùng RBG trống); chạy q99/q95 cho 2 kịch bản |
