@@ -37,7 +37,7 @@ Số liệu: % epoch vi phạm SLA, 5 seed (1, 2, 3, 5, 6) × 600 epoch. Chi ti�
 | RQ1 | Chia cố định kém khi lưu lượng biến động | Static vi phạm SLA eMBB ở 38,3% epoch, trong khi URLLC chỉ dùng 6,7/15 RBG | Đúng kỳ vọng |
 | RQ2 | Reactive cải thiện nhưng luôn chậm một epoch | eMBB 38,3% → 5,2%, gần oracle (4,7%) ở kịch bản chậm; vi phạm 100% ở epoch đầu đột biến URLLC | Đúng, lợi ích lớn hơn dự kiến |
 | RQ3 | Predictive tốt hơn reactive | Chỉ tốt hơn khi lưu lượng đổi nhanh (kịch bản nhanh: eMBB 18,0% → 8,9%, 4/5 seed). Ở kịch bản chậm thì không hơn. Với URLLC, ARIMA kém hơn giữ giá trị cũ | Đúng một phần, có điều kiện |
-| RQ4 | Sai số dự báo nhỏ thì predictive tiến gần oracle | Sai số có hại tập trung ở epoch đầu đột biến (~14,5 Mbit/s với mọi bộ dự báo), không giảm được bằng mô hình tốt hơn. Robust q99 (dự phòng lấy từ RBG trống) đưa URLLC/eMBB xuống 4,1%/3,3%, dưới oracle, nhưng mMTC xấu đi 5,8% → 18,4% do vị trí khối RBG | Khác kỳ vọng: cần dự phòng, không cần dự báo tốt hơn |
+| RQ4 | Sai số dự báo nhỏ thì predictive tiến gần oracle | Sai số có hại tập trung ở epoch đầu đột biến (~14,5 Mbit/s với mọi bộ dự báo), không giảm được bằng mô hình tốt hơn. Robust q99 (dự phòng lấy từ RBG trống) đưa URLLC/eMBB xuống 4,1%/3,3%, dưới oracle, nhưng mMTC xấu đi 5,8% → 18,4% do vị trí khối RBG. Robust q95 (dự phòng nhỏ hơn) cân bằng cả ba slice: 3,1% / 5,3% / 4,4% | Khác kỳ vọng: cần dự phòng, không cần dự báo tốt hơn |
 | RQ5 | So sánh với mô hình phức tạp | Chưa thực hiện. Bằng chứng gián tiếp: các mô hình đơn giản cho kết quả gần nhau, và sai số chính không thể dự báo theo kiểu nhân quả | Chưa kết luận |
 | Phát sinh | Không dự kiến | Vị trí khối RBG trên dải tần ảnh hưởng mạnh đến mMTC ở một số bố trí UE (seed 1: tới 91% epoch vi phạm khi khối nằm ở RBG 51–52) | Phát hiện mới |
 
@@ -50,6 +50,7 @@ Kết quả bảng tổng hợp:
 | Predictive (ARIMA) | 5,6 / 8,5 / 4,6 | 8,9 / 9,5 / 5,0 |
 | Predictive-hybrid | 6,4 / 7,3 / 5,8 | 9,8 / 7,4 / 5,7 |
 | Robust q99 | 3,3 / 4,1 / 18,4 | 4,8 / 4,9 / 17,1 |
+| Robust q95 | 3,1 / 5,3 / 4,4 | 4,7 / 6,0 / 3,7 |
 | Oracle | 4,7 / 5,1 / 4,5 | 6,0 / 5,6 / 4,2 |
 
 **Tóm lại:** phần *elastic* cho kết quả rõ và đúng kỳ vọng. Phần *predictive* không dẫn tới kết luận đơn giản là dự báo tốt hơn, mà cho một kết luận có điều kiện:
@@ -72,7 +73,7 @@ Tên ban đầu không sai về phạm vi. Tuy nhiên nó đặt *predictive* nh
 ## 4. Việc còn lại trong 2 tuần cuối
 
 - [ ] Bổ sung CI 95% theo seed vào bảng tổng hợp (từ `results/experiments*/summary_*.txt`).
-- [ ] Robust q95: chạy nốt 7/10 lần nếu máy mô phỏng ổn định; nếu không, báo cáo q99 làm kết quả chính.
+- [x] Robust q95: xong 10/10 (2026-12-09). Cân bằng nhất trong các chính sách; q99 vs q95 là đánh đổi URLLC lúc đột biến ↔ mMTC.
 - [ ] RQ5 theo hướng thu hẹp ở trên.
 - [ ] Hoàn thiện tổng quan tài liệu [1]–[4] và các mục "Ghi chú bản thảo" trong `BaoCao_draft.pdf`.
 - [ ] Cập nhật tên mới trên trang bìa của `Slide.pptx` và `Slide_de_hieu.pptx`.

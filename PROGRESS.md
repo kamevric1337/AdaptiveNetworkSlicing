@@ -3,7 +3,7 @@
 When Does Forecasting Pay Off? Elastic and Predictive Network Slicing under Dynamic Traffic Demand (ns-3.48 + 5G-LENA v5.1). Tên ban đầu (đến 2026-12-03): Elastic and Predictive Network Slicing under Dynamic Traffic Demand.
 Hướng dẫn kỹ thuật và quyết định thiết kế: xem `CLAUDE.md`. File này chỉ theo dõi **đã làm gì, đang làm gì, còn lại gì**.
 
-Cập nhật lần cuối: 2026-12-02
+Cập nhật lần cuối: 2026-12-09
 
 Ký hiệu: ✅ xong · 🔄 đang làm · ⬜ chưa làm · ⛔ bị chặn
 
@@ -15,7 +15,7 @@ Ký hiệu: ✅ xong · 🔄 đang làm · ⬜ chưa làm · ⛔ bị chặn
 | Tuần 1 | Đo r_i, chỉnh lưu lượng, baseline static nhiều seed (RQ1) | ✅ static + oracle đạt (2026-11-14) |
 | Tuần 2 | Phân tích lưu lượng, dự báo đơn giản (giữ giá trị cũ, trung bình trượt, EMA, ARIMA) | ✅ dự báo + reactive/predictive trên 2 kịch bản (2026-11-18) |
 | Tuần 3–4 | Reactive vs predictive (RQ2, RQ3) | ✅ reactive, predictive (ARIMA), predictive-hybrid trên 2 kịch bản (2026-12-01); còn: thêm seed |
-| Tuần 5–7 | Tối ưu phân bổ, sai số dự báo, robust (RQ4, RQ5) | 🔄 robust q99 xong (2026-12-02), q95 còn 7/10 lần chạy; phân tích vị trí khối RBG |
+| Tuần 5–7 | Tối ưu phân bổ, sai số dự báo, robust (RQ4, RQ5) | 🔄 robust q99 (2026-12-02) và q95 (2026-12-09) xong; phân tích vị trí khối RBG |
 | Tuần 8–9 | Thí nghiệm đầy đủ, phân tích, viết luận văn | ⬜ |
 
 ## Tóm tắt cho slide (2026-12-02)
@@ -29,6 +29,7 @@ Ký hiệu: ✅ xong · 🔄 đang làm · ⬜ chưa làm · ⛔ bị chặn
 | Predictive (ARIMA) | 5,6 / 8,5 / 4,6 % | 8,9 / 9,5 / 5,0 % | 16,0 |
 | Predictive-hybrid (ARIMA + naive URLLC) | 6,4 / 7,3 / 5,8 % | 9,8 / 7,4 / 5,7 % | 16,0 |
 | **Robust q99** (hybrid + biên từ RBG trống) | **3,3 / 4,1** / 18,4 % | **4,8 / 4,9** / 17,1 % | 15,7 |
+| **Robust q95** (hybrid + biên q95) | **3,1** / 5,3 / **4,4** % | **4,7** / 6,0 / **3,7** % | 15,9 |
 | Oracle (biết trước λ(t)) | 4,7 / 5,1 / 4,5 % | 6,0 / 5,6 / 4,2 % | 15,9 |
 
 Thông điệp chính:
@@ -51,7 +52,7 @@ Hình / bảng có sẵn cho slide:
 | RQ1 | Lưu lượng biến động ảnh hưởng thế nào đến phân bổ tĩnh? | ✅ static vi phạm eMBB 38%, URLLC 10%; oracle (biết trước nhu cầu) ~2–3% ở epoch bình thường |
 | RQ2 | Phân bổ phản ứng cải thiện chất lượng và hiệu quả tài nguyên ra sao? | ✅ slow: eMBB vi phạm 38 → 5%, gần oracle, ít RBG bỏ trống hơn static; thua oracle chủ yếu ở epoch đầu burst URLLC (vi phạm 100%) |
 | RQ3 | Dự báo lưu lượng có giúp phân bổ tốt hơn không? | 🔄 slow: không (predictive ≈ reactive); fast: có cho eMBB (vi phạm 18,0 → 8,9%), không cho URLLC (burst). Dự báo theo slice (hybrid) lấy được cả hai: URLLC ≈ reactive, eMBB fast ≈ ARIMA |
-| RQ4 | Sai số dự báo ảnh hưởng thế nào? Cần chính xác đến mức nào? | 🔄 sai số URLLC tập trung ở epoch đầu burst (~14 Mbit/s), không dự báo được; biên an toàn q99 từ RBG trống giảm vi phạm URLLC 7,3 → 4,1% (slow), dưới cả oracle. Còn: q95, phân tích độ nhạy |
+| RQ4 | Sai số dự báo ảnh hưởng thế nào? Cần chính xác đến mức nào? | 🔄 sai số URLLC tập trung ở epoch đầu burst (~14 Mbit/s), không dự báo được; biên an toàn q99 từ RBG trống giảm vi phạm URLLC 7,3 → 4,1% (slow), dưới cả oracle nhưng mMTC xấu (vị trí khối); q95 (biên URLLC 0,3 Mbit/s) cân bằng: 3,1 / 5,3 / 4,4 % — không slice nào xấu hơn oracle quá 1 điểm. Còn: phân tích độ nhạy |
 | RQ5 | Có cần mô hình phức tạp (LSTM...) hay mô hình đơn giản là đủ? | ⬜ |
 
 ## Chi tiết
@@ -182,7 +183,7 @@ Hình / bảng có sẵn cho slide:
   - Khi rút chu kỳ xuống 60 / 30 epoch: ARIMA giảm MAE eMBB 20% / 54% so với naive (RBG thiếu 0,39 → 0,32 / 0,66 → 0,34), còn EMA/Holt tệ hơn naive → **độ khó dự báo điều chỉnh được bằng chu kỳ**
   - Với URLLC, naive tốt nhất vì burst có dạng bậc thang; ARIMA/Holt phản ứng quá mức sau burst
 - [x] **Chính sách robust predictive** (2026-12-01, `run_experiment.py --policy robust [--quantile q] [--forecaster hybrid]`): quota predictive (hybrid) + biên an toàn = phân vị q của sai số dự báo trên trace huấn luyện (seed 101–103), **chỉ lấy từ RBG đang bỏ trống** (`allocation.allocate_robust`, không bao giờ lấy RBG của slice khác). Sai số URLLC hai đỉnh: phân vị 98 % ≈ 0,5 Mbit/s, 99 % ≈ 14 Mbit/s (= burst onset). Offline (slow, q99): URLLC nhận đủ biên ở 45 % lần burst bắt đầu (lúc đó cell gần quá tải), RBG thiếu ở onset giảm từ ~13 xuống trung vị ~3; RBG trống 12,8 → 1,9/slot
-- [ ] 🔄 **Mô phỏng robust q99 + q95**, slow + fast — khởi chạy 2026-12-01 (`results/run_robust.sh`, ~10 giờ) → `results/experiments*/summary_robust.txt`
+- [x] **Mô phỏng robust q99 + q95**, slow + fast — khởi chạy 2026-12-01 (`results/run_robust.sh`, ~10 giờ) → `results/experiments*/summary_robust.txt`
   - **q99 xong 2026-12-02** (vi phạm mọi epoch eMBB / URLLC / mMTC): slow 3,3 / 4,1 / **18,4** % (hybrid 6,4 / 7,3 / 5,8; oracle 4,7 / 5,1 / 4,5); fast 4,8 / 4,9 / **17,1** % (hybrid 9,8 / 7,4 / 5,7; oracle 6,0 / 5,6 / 4,2). Epoch bình thường: URLLC 0,5 %, eMBB 1,1–1,3 %. RBG trống chỉ giảm 16,0 → 15,7/slot (used), quota URLLC TB 17,8.
   - ⚠️ **mMTC xấu đi do vị trí khối RBG, không do thiếu RBG** (quota mMTC 8,1 ≥ hybrid 7,8): khối xếp eMBB→URLLC→mMTC, biên URLLC đẩy khối mMTC từ RBG ~32–41 lên ~43–51 và làm nó dịch theo từng epoch. Seed 1: NACK 1,2 → 6,1 %, epoch mất gói >1 % 13 → 65 %; seed 2: 3,0 → 7,0 %, 5 → 27 %; seed 3 không bị (0 %). Static (mMTC cố định ở 41–51, 10 RBG) seed 1 cũng mất gói 24 % → đầu trên dải tần là vùng fading của UE mMTC seed 1. Mô hình c(x) không tính vị trí khối.
   - **Phân tích vị trí khối mMTC (2026-12-02, `tools/block_position.py` → `results/block_position/`)**, gộp mọi chính sách, slow+fast, chỉ xét quota mMTC 7–9 RBG (khử độ rộng khối): tỉ lệ epoch vi phạm theo RBG cuối của khối
@@ -191,7 +192,7 @@ Hình / bảng có sẵn cho slide:
     - Khối **dịch chuyển** giữa các epoch không làm xấu hơn (epoch vừa dịch có tỉ lệ vi phạm thấp hơn hoặc bằng) → nguyên nhân là **vị trí**, không phải CQI cũ.
     - Hệ quả: với bố trí khối eMBB→URLLC→mMTC, vị trí mMTC phụ thuộc quota của **slice khác**; chính sách nào lấp đầy dải tần (static 41–51, robust q99 ~43–51) đẩy mMTC lên đầu trên → so sánh mMTC giữa các chính sách bị nhiễu bởi vị trí, kết quả phụ thuộc may rủi của seed.
     - Hướng xử lý: (A) neo vị trí slice (eMBB đầu dưới, mMTC đầu trên, RBG trống ở giữa) → vị trí mỗi slice chỉ phụ thuộc quota của chính nó; cần sửa scheduler, đo lại c(x), chạy lại mọi chính sách. (B) giữ nguyên, báo cáo như hạn chế của phân chia cứng, so sánh mMTC theo cặp / trên seed không bị ảnh hưởng. (C) chọn vị trí khối theo kênh (ngoài phạm vi). Đề xuất: B cho luận văn chính, A làm thí nghiệm kiểm chứng nếu còn thời gian — **chưa quyết định**
-  - q95: xong 3/10 lần chạy (slow seed 2, 3; fast seed 6); 7 lần còn lại tạm dừng vì máy sập (xem Vấn đề mở)
+  - **q95 xong 2026-12-09** (biên slow: eMBB 1,42, URLLC 0,31, mMTC 0,22 Mbit/s — q95 không chạm đuôi burst của sai số URLLC): slow 3,1 / 5,3 / 4,4 %, fast 4,7 / 6,0 / 3,7 %. Quota URLLC TB 8,6 (q99: 17,8) → khối mMTC không bị đẩy lên đầu trên: mMTC seed 1 / 2 slow 12 / 7,5 % (q99: 65 / 27 %). URLLC epoch bình thường 1,9 % (q99 0,5 %). → **q95 là chính sách cân bằng nhất**; q99 vs q95 = đánh đổi bảo vệ URLLC lúc burst ↔ mMTC, và là bằng chứng trực tiếp cho cơ chế vị trí khối. 7 lần chạy cuối dùng 3 tiến trình song song, máy không sập (CPU ≤ 64 °C)
 - [ ] Phân tích độ nhạy theo sai số dự báo
 - [ ] Viết luận văn
 
@@ -212,6 +213,7 @@ Hình / bảng có sẵn cho slide:
 
 | Ngày | Việc đã làm |
 |---|---|
+| 2026-12-09 | Robust q95 xong 10/10 (3 tiến trình song song, máy ổn định): slow 3,1 / 5,3 / 4,4 %, fast 4,7 / 6,0 / 3,7 % — cân bằng nhất; mMTC không xấu vì quota URLLC nhỏ, không đẩy khối mMTC lên vùng fading |
 | 2026-12-03 | Đổi tên đề tài (GVHD đồng ý) thành "When Does Forecasting Pay Off? Elastic and Predictive Network Slicing under Dynamic Traffic Demand": kết quả cho thấy dự báo chỉ có ích có điều kiện (kịch bản nhanh), sai số chính ở đầu đột biến xử lý bằng dự phòng; phạm vi, mô hình và số liệu giữ nguyên. Viết bản thảo báo cáo `BaoCao_draft.pdf` (Phụ lục A: lý do đổi tên) |
 | 2026-12-02 | Robust q99 xong (URLLC/eMBB tốt hơn oracle, mMTC xấu); máy sập 3 lần — nghi ổ Netac (sdb), sao lưu sang ổ WD + push GitHub; phân tích vị trí khối mMTC: vi phạm phụ thuộc vị trí khối theo seed (seed 1 RBG 51–52: 91 %), vẽ heatmap; cập nhật PROGRESS.md (tóm tắt cho slide) |
 | 2026-12-01 | Kết quả predictive-hybrid: URLLC ≈ reactive, eMBB fast gần ARIMA; phát hiện nhiễu liên-slice ~5 điểm/seed ở mMTC → cần thêm seed |
