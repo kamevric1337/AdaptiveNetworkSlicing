@@ -18,6 +18,10 @@ Policies:
                  idle, the RBGs for forecast + margin; margin = --quantile of the forecast error
                  on the training traces (forecast.margins). Never takes RBGs from another
                  slice's forecast demand (allocation.allocate_robust).
+    synthetic    transfer function fed with lambda * (1 + bias + sigma * z), z ~ N(0, 1) per epoch
+                 and slice (--sigma, --bias; sensitivity.synthetic_loads, error draw 0); a
+                 controlled forecast error for RQ4 (tools/sensitivity.py). sigma = bias = 0 is
+                 the oracle. Tag synthetic-s<100 sigma>[-b<+100 bias>].
 
 reactive and predictive read the measured load (gen_bits) from the static run of the same
 scenario and seed, so the static policy must be run first. In epoch 0 (no history) they use
@@ -38,6 +42,7 @@ import pandas as pd
 
 import allocation as al
 import forecast as fc
+import sensitivity as sens
 import traffic_trace as tt
 
 BINARY = Path.home() / "Projects/ns-3.48/build/contrib/nr-slicing/examples/ns3.48-slicing-scenario-optimized"
@@ -54,6 +59,8 @@ def quotas(policy: str, trace: pd.DataFrame, seed: int, args) -> pd.DataFrame:
     model = capacity_model(args.model, seed)
     if policy == "oracle":
         return al.allocate(trace, model)
+    if policy == "synthetic":
+        return al.allocate(sens.synthetic_loads(trace, seed, args.sigma, args.bias), model)
     obs = fc.observed(trace, seed, source="sim", root=args.out)
     name = "naive" if policy == "reactive" else args.forecaster
     f = fc.forecasters(args.arima)[name]
@@ -70,6 +77,8 @@ def quotas(policy: str, trace: pd.DataFrame, seed: int, args) -> pd.DataFrame:
 def policy_tag(args) -> str:
     if args.policy == "robust":
         return f"robust-{args.forecaster}-q{round(100 * args.quantile)}"
+    if args.policy == "synthetic":
+        return sens.synthetic_tag(args.sigma, args.bias)
     if args.policy == "predictive" and args.forecaster != "arima":
         return f"predictive-{args.forecaster}"
     return args.policy
@@ -96,11 +105,13 @@ def run_seed(seed: int, args) -> str:
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--policy", choices=["static", "oracle", "reactive", "predictive", "robust"], required=True)
+    p.add_argument("--policy", choices=["static", "oracle", "reactive", "predictive", "robust", "synthetic"], required=True)
     p.add_argument("--scenario", choices=list(tt.SCENARIOS), default="slow", help="traffic scenario")
     p.add_argument("--forecaster", help="predictive/robust: method name of tools/forecast.py "
                    "(default: arima for predictive, hybrid for robust)")
     p.add_argument("--quantile", type=float, default=0.99, help="robust: quantile of the forecast error")
+    p.add_argument("--sigma", type=float, default=0.1, help="synthetic: relative random forecast error")
+    p.add_argument("--bias", type=float, default=0.0, help="synthetic: relative forecast bias")
     p.add_argument("--shares", type=float, nargs=3, default=[0.5, 0.3, 0.2])
     p.add_argument("--model", choices=["sla", "backlog"], default="sla",
                    help="capacity model of the transfer function (backlog = a + b*x with kappa)")

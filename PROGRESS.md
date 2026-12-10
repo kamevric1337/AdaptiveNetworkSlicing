@@ -3,7 +3,7 @@
 When Does Forecasting Pay Off? Elastic and Predictive Network Slicing under Dynamic Traffic Demand (ns-3.48 + 5G-LENA v5.1). Tên ban đầu (đến 2026-12-03): Elastic and Predictive Network Slicing under Dynamic Traffic Demand.
 Hướng dẫn kỹ thuật và quyết định thiết kế: xem `CLAUDE.md`. File này chỉ theo dõi **đã làm gì, đang làm gì, còn lại gì**.
 
-Cập nhật lần cuối: 2026-12-09
+Cập nhật lần cuối: 2026-12-10
 
 Ký hiệu: ✅ xong · 🔄 đang làm · ⬜ chưa làm · ⛔ bị chặn
 
@@ -52,7 +52,7 @@ Hình / bảng có sẵn cho slide:
 | RQ1 | Lưu lượng biến động ảnh hưởng thế nào đến phân bổ tĩnh? | ✅ static vi phạm eMBB 38%, URLLC 10%; oracle (biết trước nhu cầu) ~2–3% ở epoch bình thường |
 | RQ2 | Phân bổ phản ứng cải thiện chất lượng và hiệu quả tài nguyên ra sao? | ✅ slow: eMBB vi phạm 38 → 5%, gần oracle, ít RBG bỏ trống hơn static; thua oracle chủ yếu ở epoch đầu burst URLLC (vi phạm 100%) |
 | RQ3 | Dự báo lưu lượng có giúp phân bổ tốt hơn không? | 🔄 slow: không (predictive ≈ reactive); fast: có cho eMBB (vi phạm 18,0 → 8,9%), không cho URLLC (burst). Dự báo theo slice (hybrid) lấy được cả hai: URLLC ≈ reactive, eMBB fast ≈ ARIMA |
-| RQ4 | Sai số dự báo ảnh hưởng thế nào? Cần chính xác đến mức nào? | 🔄 sai số URLLC tập trung ở epoch đầu burst (~14 Mbit/s), không dự báo được; biên an toàn q99 từ RBG trống giảm vi phạm URLLC 7,3 → 4,1% (slow), dưới cả oracle nhưng mMTC xấu (vị trí khối); q95 (biên URLLC 0,3 Mbit/s) cân bằng: 3,1 / 5,3 / 4,4 % — không slice nào xấu hơn oracle quá 1 điểm. Còn: phân tích độ nhạy |
+| RQ4 | Sai số dự báo ảnh hưởng thế nào? Cần chính xác đến mức nào? | 🔄 sai số URLLC tập trung ở epoch đầu burst (~14 Mbit/s), không dự báo được; biên an toàn q99 từ RBG trống giảm vi phạm URLLC 7,3 → 4,1% (slow), dưới cả oracle nhưng mMTC xấu (vị trí khối); q95 (biên URLLC 0,3 Mbit/s) cân bằng: 3,1 / 5,3 / 4,4 % — không slice nào xấu hơn oracle quá 1 điểm. Độ nhạy (2026-12-10): eMBB cần σ ≲ 2,5 % để gần oracle (σ 10 % → 27 %); bias +10 % bù được σ 10 % với 3,6 RBG/epoch; kiểm chứng ns-3 khớp eMBB/URLLC |
 | RQ5 | Có cần mô hình phức tạp (LSTM...) hay mô hình đơn giản là đủ? | ⬜ |
 
 ## Chi tiết
@@ -193,7 +193,12 @@ Hình / bảng có sẵn cho slide:
     - Hệ quả: với bố trí khối eMBB→URLLC→mMTC, vị trí mMTC phụ thuộc quota của **slice khác**; chính sách nào lấp đầy dải tần (static 41–51, robust q99 ~43–51) đẩy mMTC lên đầu trên → so sánh mMTC giữa các chính sách bị nhiễu bởi vị trí, kết quả phụ thuộc may rủi của seed.
     - Hướng xử lý: (A) neo vị trí slice (eMBB đầu dưới, mMTC đầu trên, RBG trống ở giữa) → vị trí mỗi slice chỉ phụ thuộc quota của chính nó; cần sửa scheduler, đo lại c(x), chạy lại mọi chính sách. (B) giữ nguyên, báo cáo như hạn chế của phân chia cứng, so sánh mMTC theo cặp / trên seed không bị ảnh hưởng. (C) chọn vị trí khối theo kênh (ngoài phạm vi). Đề xuất: B cho luận văn chính, A làm thí nghiệm kiểm chứng nếu còn thời gian — **chưa quyết định**
   - **q95 xong 2026-12-09** (biên slow: eMBB 1,42, URLLC 0,31, mMTC 0,22 Mbit/s — q95 không chạm đuôi burst của sai số URLLC): slow 3,1 / 5,3 / 4,4 %, fast 4,7 / 6,0 / 3,7 %. Quota URLLC TB 8,6 (q99: 17,8) → khối mMTC không bị đẩy lên đầu trên: mMTC seed 1 / 2 slow 12 / 7,5 % (q99: 65 / 27 %). URLLC epoch bình thường 1,9 % (q99 0,5 %). → **q95 là chính sách cân bằng nhất**; q99 vs q95 = đánh đổi bảo vệ URLLC lúc burst ↔ mMTC, và là bằng chứng trực tiếp cho cơ chế vị trí khối. 7 lần chạy cuối dùng 3 tiến trình song song, máy không sập (CPU ≤ 64 °C)
-- [ ] Phân tích độ nhạy theo sai số dự báo
+- [x] Phân tích độ nhạy theo sai số dự báo (2026-12-10) — `tools/sensitivity.py`, kết quả `results/sensitivity/`
+  - Cách làm: dự báo tổng hợp λ·(1 + bias + σ·z) → `allocate` → **mô hình thay thế** (P(vi phạm) thực nghiệm theo slice, bin biên dung lượng c(quota)/λ − 1, seed, vị trí cuối khối mMTC, backlog mang sang) học từ mọi lần chạy ns-3 đã có. Kiểm tra bỏ-một-chính-sách: MAE 1,0 điểm %, lớn nhất 3,5.
+  - Vi phạm theo σ (slow, không bias, eMBB / URLLC): σ 0 → 5,3 / 4,9 %; 2,5 % → 7,0 / 5,4; 5 % → 13,3 / 7,8; 10 % → 26,8 / 14,8; 20 % → 38,8 / 26,6; 40 % → 44,8 / 37,1. Fast gần như giống hệt. → hàm chuyển không có dư địa nên eMBB rất nhạy; **muốn gần oracle cần σ ≲ 2,5 %**, cỡ nhiễu đo Poisson (~1,9 %).
+  - Bộ dự báo thật: σ eMBB 3,2–4,5 % (σ tương đương 0–3 %); URLLC σ 31–35 % nhưng trung vị |e| 1,8–4,4 % (sai số đuôi do burst), σ tương đương 4–6 %.
+  - Bù bằng bias (thổi phồng dự báo) để eMBB + URLLC không xấu hơn σ = 0 quá 1 điểm: σ ≤ 5 % cần +5 % (1,9 RBG thừa/epoch); 10 % → +10 % (3,6 RBG); 15 % → +20 % (6,1); 20 % → +30 / +40 % (8,1 / 9,6); σ ≥ 30 % không bias nào đủ (hết RBG).
+  - **Kiểm chứng ns-3** (slow, 5 seed, cùng chuỗi sai số rep 0), eMBB / mMTC / URLLC: σ10 ns-3 26,9 / 10,9 / 14,7 vs mô hình thay thế 27,7 / 5,5 / 14,7; σ10 b+10 ns-3 5,1 / 6,8 / 6,0 vs 6,5 / 6,1 / 5,4. → eMBB và URLLC khớp trong 1,4 điểm. **mMTC σ10 lệch 5,4 điểm**: theo seed ns-3 21 / 11 / 17 % ở seed 1 / 2 / 3 (mô hình 12 / 8 / 6). Sai số dự báo làm khối mMTC nhảy vị trí mỗi epoch, đi qua vùng fading theo thời gian mà mô hình (chỉ theo bin vị trí, trung bình theo thời gian) không bắt được → kết luận "mMTC không nhạy với σ" của mô hình thay thế **không đúng**: σ làm xấu mMTC gián tiếp qua vị trí khối (oracle mMTC TB 4,5 %). Hình `viol_vs_sigma.png` có điểm ◆ ns-3.
 - [ ] Viết luận văn
 
 ## Vấn đề mở / bị chặn
@@ -213,6 +218,7 @@ Hình / bảng có sẵn cho slide:
 
 | Ngày | Việc đã làm |
 |---|---|
+| 2026-12-10 | Phân tích độ nhạy theo sai số dự báo (`tools/sensitivity.py`, chính sách `synthetic`): eMBB cần σ ≲ 2,5 % để gần oracle, σ 10 % → 27 % vi phạm; bù bằng bias +10 % tốn 3,6 RBG/epoch. Kiểm chứng ns-3 10 lần chạy: eMBB/URLLC khớp mô hình thay thế (≤ 1,4 điểm), mMTC σ10 cao hơn dự đoán 5,4 điểm (vị trí khối nhảy) |
 | 2026-12-09 | Robust q95 xong 10/10 (3 tiến trình song song, máy ổn định): slow 3,1 / 5,3 / 4,4 %, fast 4,7 / 6,0 / 3,7 % — cân bằng nhất; mMTC không xấu vì quota URLLC nhỏ, không đẩy khối mMTC lên vùng fading |
 | 2026-12-03 | Đổi tên đề tài (GVHD đồng ý) thành "When Does Forecasting Pay Off? Elastic and Predictive Network Slicing under Dynamic Traffic Demand": kết quả cho thấy dự báo chỉ có ích có điều kiện (kịch bản nhanh), sai số chính ở đầu đột biến xử lý bằng dự phòng; phạm vi, mô hình và số liệu giữ nguyên. Viết bản thảo báo cáo `BaoCao_draft.pdf` (Phụ lục A: lý do đổi tên) |
 | 2026-12-02 | Robust q99 xong (URLLC/eMBB tốt hơn oracle, mMTC xấu); máy sập 3 lần — nghi ổ Netac (sdb), sao lưu sang ổ WD + push GitHub; phân tích vị trí khối mMTC: vi phạm phụ thuộc vị trí khối theo seed (seed 1 RBG 51–52: 91 %), vẽ heatmap; cập nhật PROGRESS.md (tóm tắt cho slide) |
