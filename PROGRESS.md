@@ -3,7 +3,7 @@
 When Does Forecasting Pay Off? Elastic and Predictive Network Slicing under Dynamic Traffic Demand (ns-3.48 + 5G-LENA v5.1). Tên ban đầu (đến 2026-12-03): Elastic and Predictive Network Slicing under Dynamic Traffic Demand.
 Hướng dẫn kỹ thuật và quyết định thiết kế: xem `CLAUDE.md`. File này chỉ theo dõi **đã làm gì, đang làm gì, còn lại gì**.
 
-Cập nhật lần cuối: 2026-12-10
+Cập nhật lần cuối: 2026-12-11
 
 Ký hiệu: ✅ xong · 🔄 đang làm · ⬜ chưa làm · ⛔ bị chặn
 
@@ -198,7 +198,7 @@ Hình / bảng có sẵn cho slide:
   - Vi phạm theo σ (slow, không bias, eMBB / URLLC): σ 0 → 5,3 / 4,9 %; 2,5 % → 7,0 / 5,4; 5 % → 13,3 / 7,8; 10 % → 26,8 / 14,8; 20 % → 38,8 / 26,6; 40 % → 44,8 / 37,1. Fast gần như giống hệt. → hàm chuyển không có dư địa nên eMBB rất nhạy; **muốn gần oracle cần σ ≲ 2,5 %**, cỡ nhiễu đo Poisson (~1,9 %).
   - Bộ dự báo thật: σ eMBB 3,2–4,5 % (σ tương đương 0–3 %); URLLC σ 31–35 % nhưng trung vị |e| 1,8–4,4 % (sai số đuôi do burst), σ tương đương 4–6 %.
   - Bù bằng bias (thổi phồng dự báo) để eMBB + URLLC không xấu hơn σ = 0 quá 1 điểm: σ ≤ 5 % cần +5 % (1,9 RBG thừa/epoch); 10 % → +10 % (3,6 RBG); 15 % → +20 % (6,1); 20 % → +30 / +40 % (8,1 / 9,6); σ ≥ 30 % không bias nào đủ (hết RBG).
-  - **Kiểm chứng ns-3** (slow, 5 seed, cùng chuỗi sai số rep 0), eMBB / mMTC / URLLC: σ10 ns-3 26,9 / 10,9 / 14,7 vs mô hình thay thế 27,7 / 5,5 / 14,7; σ10 b+10 ns-3 5,1 / 6,8 / 6,0 vs 6,5 / 6,1 / 5,4. → eMBB và URLLC khớp trong 1,4 điểm. **mMTC σ10 lệch 5,4 điểm**: theo seed ns-3 21 / 11 / 17 % ở seed 1 / 2 / 3 (mô hình 12 / 8 / 6). Sai số dự báo làm khối mMTC nhảy vị trí mỗi epoch, đi qua vùng fading theo thời gian mà mô hình (chỉ theo bin vị trí, trung bình theo thời gian) không bắt được → kết luận "mMTC không nhạy với σ" của mô hình thay thế **không đúng**: σ làm xấu mMTC gián tiếp qua vị trí khối (oracle mMTC TB 4,5 %). Hình `viol_vs_sigma.png` có điểm ◆ ns-3.
+  - **Kiểm chứng ns-3** (slow, 5 seed, cùng chuỗi sai số rep 0), eMBB / mMTC / URLLC: σ10 ns-3 26,9 / 10,9 / 14,7 vs mô hình thay thế 27,7 / 5,5 / 14,7; σ10 b+10 ns-3 5,1 / 6,8 / 6,0 vs 6,5 / 6,1 / 5,4. → eMBB và URLLC khớp trong 1,4 điểm. **mMTC σ10 lệch 5,4 điểm**: theo seed ns-3 21 / 11 / 17 % ở seed 1 / 2 / 3 (mô hình 12 / 8 / 6). Nguyên nhân (đính chính 2026-12-11, tách theo epoch): 8,4 trong 10,9 điểm đến từ epoch mMTC **bị cấp thiếu** (23 % số epoch, vi phạm 24 %) hoặc còn backlog (25 %, vi phạm 11 %); vị trí khối gần như không đổi so với oracle (vi phạm kỳ vọng chỉ theo vị trí 4,2 vs 3,8 %). Mô hình đoán thấp vì dữ liệu học chỉ có 5 % epoch mMTC thiếu → kết luận "mMTC không nhạy với σ" của mô hình thay thế **không đúng**. Hình `viol_vs_sigma.png` có điểm ◆ ns-3.
 - [ ] Viết luận văn
 
 ## Vấn đề mở / bị chặn
@@ -218,7 +218,7 @@ Hình / bảng có sẵn cho slide:
 
 | Ngày | Việc đã làm |
 |---|---|
-| 2026-12-10 | Phân tích độ nhạy theo sai số dự báo (`tools/sensitivity.py`, chính sách `synthetic`): eMBB cần σ ≲ 2,5 % để gần oracle, σ 10 % → 27 % vi phạm; bù bằng bias +10 % tốn 3,6 RBG/epoch. Kiểm chứng ns-3 10 lần chạy: eMBB/URLLC khớp mô hình thay thế (≤ 1,4 điểm), mMTC σ10 cao hơn dự đoán 5,4 điểm (vị trí khối nhảy) |
+| 2026-12-10 | Phân tích độ nhạy theo sai số dự báo (`tools/sensitivity.py`, chính sách `synthetic`): eMBB cần σ ≲ 2,5 % để gần oracle, σ 10 % → 27 % vi phạm; bù bằng bias +10 % tốn 3,6 RBG/epoch. Kiểm chứng ns-3 10 lần chạy: eMBB/URLLC khớp mô hình thay thế (≤ 1,4 điểm), mMTC σ10 cao hơn dự đoán 5,4 điểm (mMTC bị cấp thiếu, mô hình ít mẫu vùng này) |
 | 2026-12-09 | Robust q95 xong 10/10 (3 tiến trình song song, máy ổn định): slow 3,1 / 5,3 / 4,4 %, fast 4,7 / 6,0 / 3,7 % — cân bằng nhất; mMTC không xấu vì quota URLLC nhỏ, không đẩy khối mMTC lên vùng fading |
 | 2026-12-03 | Đổi tên đề tài (GVHD đồng ý) thành "When Does Forecasting Pay Off? Elastic and Predictive Network Slicing under Dynamic Traffic Demand": kết quả cho thấy dự báo chỉ có ích có điều kiện (kịch bản nhanh), sai số chính ở đầu đột biến xử lý bằng dự phòng; phạm vi, mô hình và số liệu giữ nguyên. Viết bản thảo báo cáo `BaoCao_draft.pdf` (Phụ lục A: lý do đổi tên) |
 | 2026-12-02 | Robust q99 xong (URLLC/eMBB tốt hơn oracle, mMTC xấu); máy sập 3 lần — nghi ổ Netac (sdb), sao lưu sang ổ WD + push GitHub; phân tích vị trí khối mMTC: vi phạm phụ thuộc vị trí khối theo seed (seed 1 RBG 51–52: 91 %), vẽ heatmap; cập nhật PROGRESS.md (tóm tắt cho slide) |
