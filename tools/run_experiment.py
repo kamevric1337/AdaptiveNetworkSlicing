@@ -13,7 +13,8 @@ Policies:
     reactive     transfer function fed with the load measured in the previous epoch (naive
                  forecast of tools/forecast.py)
     predictive   transfer function fed with a one-step forecast (--forecaster, default arima;
-                 hybrid = ARIMA for eMBB/mMTC, last value for URLLC)
+                 hybrid = ARIMA for eMBB/mMTC, last value for URLLC; mlphybrid = the MLP of
+                 tools/rq5_forecast.py for eMBB/mMTC, last value for URLLC)
     robust       predictive quotas (--forecaster, default hybrid) plus, from the RBGs they leave
                  idle, the RBGs for forecast + margin; margin = --quantile of the forecast error
                  on the training traces (forecast.margins). Never takes RBGs from another
@@ -63,7 +64,7 @@ def quotas(policy: str, trace: pd.DataFrame, seed: int, args) -> pd.DataFrame:
         return al.allocate(sens.synthetic_loads(trace, seed, args.sigma, args.bias), model)
     obs = fc.observed(trace, seed, source="sim", root=args.out)
     name = "naive" if policy == "reactive" else args.forecaster
-    f = fc.forecasters(args.arima)[name]
+    f = {**fc.forecasters(args.arima), **args.extra_fc}[name]
     loads = pd.DataFrame({"epoch": trace.epoch, **{s: f(obs[s].to_numpy(float), s) for s in al.SLICES}})
     missing = loads[al.SLICES].isna().any(axis=1).to_numpy()
     if policy == "robust":
@@ -123,6 +124,13 @@ def main():
     args.out = args.out or fc.experiments_root(args.scenario)
     args.forecaster = args.forecaster or ("hybrid" if args.policy == "robust" else "arima")
     args.arima = None
+    args.extra_fc = {}
+    if args.forecaster == "mlphybrid":
+        # RQ5: MLP (tools/rq5_forecast.py, trained on traces 101-120) for eMBB/mMTC, last value for URLLC
+        import rq5_forecast as rq5
+        mlp = rq5.as_forecaster(rq5.train_models(tt.SCENARIOS[args.scenario], rq5.TRAIN_SEEDS, args.epochs,
+                                                 rq5.LAGS, lstm=False)["mlp"], rq5.LAGS)
+        args.extra_fc["mlphybrid"] = lambda y, s: fc.naive(y) if s == "urllc" else mlp(y, s)
     if args.policy in ("predictive", "robust") and args.forecaster in ("arima", "hybrid"):
         args.arima = fc.Arima(tt.SCENARIOS[args.scenario], set(tt.COMPONENTS), args.epochs)
         print(f"ARIMA orders: {args.arima.orders}", flush=True)
